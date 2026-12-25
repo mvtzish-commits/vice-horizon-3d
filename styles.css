@@ -1,0 +1,1824 @@
+  @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@500;700;900&family=Orbitron:wght@600;800&display=swap');
+
+  :root {
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --cyan: #22d3ee;
+    --purple: #a855f7;
+    --glass: rgba(10, 14, 23, 0.78);
+    --border: rgba(255, 255, 255, 0.24);
+    --hud-safe-bottom: max(12px, env(safe-area-inset-bottom));
+    --hud-safe-sides: max(16px, env(safe-area-inset-right));
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0; padding: 0;
+    width: 100%; height: 100%; height: 100dvh;
+    overflow: hidden;
+    background: #070b14;
+    color: #f8fafc;
+    font-family: 'Heebo', system-ui, sans-serif;
+    touch-action: none;
+  }
+
+  #gameCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+
+  #speedLines {
+    position: fixed; inset: 0; pointer-events: none; z-index: 8; opacity: 0;
+    background: repeating-radial-gradient(circle at 50% 50%, transparent 0 42%, rgba(255,255,255,0.06) 44%, transparent 46%),
+                radial-gradient(circle at 50% 50%, transparent 55%, rgba(34,211,238,0.22) 100%);
+    transition: opacity 0.2s;
+  }
+
+  /* Start Screen */
+  #startOverlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: radial-gradient(circle at 50% 35%, rgba(245, 158, 11, 0.22), rgba(7, 11, 20, 0.96) 68%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px; text-align: center; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    pointer-events: auto; -webkit-user-select: none; user-select: none; touch-action: manipulation;
+  }
+  .brand-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(2rem, 7vw, 3.8rem);
+    font-weight: 800; letter-spacing: 0.08em;
+    background: linear-gradient(135deg, #fde68a, #f59e0b 45%, #ef4444);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin: 0 0 8px; direction: ltr;
+  }
+  .brand-sub { color: #cbd5e1; font-size: 0.95rem; max-width: 520px; margin: 0 0 18px; line-height: 1.55; }
+  .pill-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-bottom: 22px; max-width: 580px; }
+  .pill { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 5px 12px; font-size: 0.78rem; color: #e2e8f0; }
+  #startBtn {
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #0b0f19; font-weight: 900; font-size: 1.15rem;
+    padding: 13px 46px; border: none; border-radius: 14px;
+    cursor: pointer; box-shadow: 0 12px 32px rgba(245,158,11,0.38);
+    transition: transform 0.15s; position: relative; z-index: 105;
+    pointer-events: auto; touch-action: manipulation;
+    -webkit-appearance: none; -webkit-tap-highlight-color: transparent;
+  }
+  #startBtn:active { transform: scale(0.96); }
+  .hint-line { margin-top: 16px; font-size: 0.75rem; color: #94a3b8; line-height: 1.65; max-width: 560px; }
+
+  /* Wasted */
+  #wastedOverlay {
+    position: fixed; inset: 0; z-index: 95;
+    background: rgba(120, 10, 10, 0.56); backdrop-filter: grayscale(1) blur(3px);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #wastedOverlay.open { display: flex; }
+  .wasted-text { font-family: 'Orbitron', sans-serif; font-size: clamp(2.8rem,10vw,5rem); font-weight: 900; color: #ef4444; text-shadow: 0 6px 30px #000; letter-spacing: 0.14em; direction: ltr; }
+  .wasted-sub { font-size: 1.05rem; color: #fecaca; margin-top: 4px; font-weight: 700; }
+  #respawnBtn { margin-top: 18px; background: #f8fafc; color: #0f172a; border: none; border-radius: 12px; padding: 12px 34px; font-weight: 900; font-size: 1rem; cursor: pointer; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; }
+  #lookZone { position: fixed; inset: 0; z-index: 4; pointer-events: auto; }
+
+  /* Top Left */
+  #topLeftHud {
+    position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
+    z-index: 15; display: flex; flex-direction: column; gap: 6px; max-width: min(46vw, 240px);
+  }
+  .cash-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .cash-pill { font-family: 'Orbitron', monospace; font-size: 0.9rem; font-weight: 800; color: #4ade80; background: var(--glass); border: 1px solid rgba(74,222,128,0.34); padding: 3px 10px; border-radius: 8px; direction: ltr; }
+  #wantedStars { display: flex; gap: 2px; direction: ltr; }
+  .star { font-size: 0.98rem; color: rgba(255,255,255,0.2); }
+  .star.on { color: #facc15; animation: starBlink 0.65s infinite alternate; }
+  .star.evading { animation: starEvade 0.9s infinite alternate; }
+  @keyframes starBlink { from { color: #facc15; } to { color: #ef4444; } }
+  @keyframes starEvade { from { color: rgba(255,255,255,0.25); } to { color: #38bdf8; } }
+  #evadePill { display: none; font-size: 0.72rem; font-weight: 800; color: #38bdf8; background: rgba(8,47,73,0.9); border: 1px solid #38bdf8; border-radius: 99px; padding: 2px 10px; width: fit-content; }
+  #evadePill.show { display: inline-block; }
+
+  .bars { width: 156px; display: flex; flex-direction: column; gap: 4px; background: rgba(10,14,23,0.68); border: 1px solid rgba(255,255,255,0.14); padding: 5px 7px; border-radius: 10px; backdrop-filter: blur(6px); }
+  .bars.low-hp { border-color: #ef4444; animation: lowHpPulse 0.75s infinite alternate; }
+  @keyframes lowHpPulse { from { box-shadow: 0 0 0 rgba(239,68,68,0.1); } to { box-shadow: 0 0 14px rgba(239,68,68,0.65); } }
+  .bar-row { display: flex; align-items: center; gap: 6px; }
+  .bar-lbl { font-size: 0.64rem; font-weight: 800; color: #e2e8f0; min-width: 24px; text-align: center; direction: ltr; font-family: 'Orbitron', sans-serif; }
+  .bar-track { flex: 1; height: 8px; border-radius: 99px; background: rgba(0,0,0,0.68); overflow: hidden; border: 1px solid rgba(255,255,255,0.18); }
+  .bar-fill { height: 100%; transition: width 0.14s; }
+  #hpBar { background: linear-gradient(90deg, #ef4444, #22c55e); width: 100%; }
+  #armBar { background: linear-gradient(90deg, #0284c7, #38bdf8); width: 100%; }
+  #vhLv { font-size: 0.72rem; font-weight: 900; background: var(--glass); border-radius: 8px; padding: 3px 9px; width: 156px; border: 1px solid rgba(168,85,247,0.3); }
+  #vhLv i { display: block; height: 3px; background: #a855f7; margin-top: 2px; border-radius: 99px; }
+
+  #vhGear {
+    position: fixed; z-index: 20;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(178px, calc(env(safe-area-inset-left) + 178px));
+  }
+
+  /* Top Right */
+  #topRightHud {
+    position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right));
+    z-index: 15; display: flex; align-items: flex-start; gap: 8px;
+  }
+  .mini-icons { display: grid; grid-template-columns: repeat(2, 32px); gap: 6px; }
+  .icon-btn {
+    pointer-events: auto; width: 32px; height: 32px; border-radius: 50%;
+    background: var(--glass); border: 1px solid var(--border);
+    color: #fff; font-size: 0.85rem; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; backdrop-filter: blur(5px);
+  }
+  .icon-btn.fpp-top { font-family: 'Orbitron', sans-serif; font-size: 0.56rem; color: #fde68a; }
+  .icon-btn.fpp-top.fpp { border-color: var(--cyan); color: var(--cyan); background: rgba(34,211,238,0.22); }
+  #minimap { width: clamp(92px, 16vw, 130px); height: clamp(92px, 16vw, 130px); border-radius: 14px; border: 2px solid rgba(255,255,255,0.34); background: rgba(12,17,29,0.9); box-shadow: 0 6px 20px rgba(0,0,0,0.52); pointer-events: auto; cursor: pointer; }
+
+  /* Crosshair */
+  #crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 26px; height: 26px; z-index: 12; pointer-events: none; transition: width 0.08s, height 0.08s; }
+  .ch-l { position: absolute; background: rgba(255,255,255,0.94); box-shadow: 0 0 3px #000; }
+  .ch-t { top:0; left:50%; width:2px; height:7px; transform:translateX(-50%); }
+  .ch-b { bottom:0; left:50%; width:2px; height:7px; transform:translateX(-50%); }
+  .ch-le { left:0; top:50%; width:7px; height:2px; transform:translateY(-50%); }
+  .ch-r { right:0; top:50%; width:7px; height:2px; transform:translateY(-50%); }
+  .ch-d { top:50%; left:50%; width:3.5px; height:3.5px; border-radius:50%; transform:translate(-50%,-50%); background: var(--amber); }
+  #crosshair.ads { width: 14px; height: 14px; }
+  #crosshair.ads .ch-d { background: #ef4444; width: 4px; height: 4px; }
+  #crosshair.bloom { width: 42px; height: 42px; }
+  #crosshair.target .ch-l { background: #ef4444; box-shadow: 0 0 5px #ef4444; }
+  #crosshair.target .ch-d { background: #ef4444; }
+  #crosshair.rpg { width: 42px; height: 42px; border: 2px solid rgba(250,204,21,0.85); border-radius: 50%; }
+  #crosshair.rpg .ch-l { background: rgba(250,204,21,0.92); }
+  #crosshair.rpg .ch-d { background: #ef4444; width: 5px; height: 5px; }
+
+  #hitmarker { position: fixed; top:50%; left:50%; width:22px; height:22px; transform:translate(-50%,-50%) rotate(45deg); pointer-events:none; z-index:13; opacity:0; }
+  #hitmarker::before, #hitmarker::after { content:''; position:absolute; background:#ef4444; box-shadow:0 0 6px #ef4444; }
+  #hitmarker::before { left:50%; top:0; width:2.5px; height:100%; transform:translateX(-50%); }
+  #hitmarker::after { top:50%; left:0; height:2.5px; width:100%; transform:translateY(-50%); }
+  #hitmarker.show { opacity: 1; }
+
+  #damageFlash { position: fixed; inset: 0; pointer-events: none; z-index: 9; background: radial-gradient(circle, transparent 48%, rgba(239,68,68,0.6) 100%); opacity: 0; transition: opacity 0.12s; }
+  #damageFlash.show { opacity: 1; }
+  #reloadWrap { position: fixed; top: calc(50% + 32px); left: 50%; transform: translateX(-50%); width: 88px; height: 6px; background: rgba(0,0,0,0.65); border-radius: 99px; overflow: hidden; display: none; z-index: 13; border: 1px solid rgba(255,255,255,0.2); }
+  #reloadFill { width: 0%; height: 100%; background: var(--amber); }
+  #toast { position: fixed; top: 88px; left: 50%; transform: translateX(-50%); background: rgba(12,17,29,0.94); border: 1px solid rgba(255,255,255,0.22); padding: 6px 14px; border-radius: 10px; font-size: 0.8rem; font-weight: 700; opacity: 0; transition: opacity 0.2s; z-index: 40; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+  #joystickZone.sprint-active { border-color: rgba(245, 176, 20, 0.85) !important; box-shadow: 0 0 14px rgba(245, 176, 20, 0.35) !important; }
+  #joystickZone.sprint-locked { border-color: #f5b014 !important; box-shadow: 0 0 18px rgba(245, 176, 20, 0.65) !important; }
+  #joystickZone.sprint-locked #joystickKnob { background: rgba(245, 176, 20, 0.92) !important; border-color: #fff !important; }
+  #policeRadioFeed {
+    position: fixed;
+    top: max(122px, calc(env(safe-area-inset-top) + 114px));
+    left: 12px;
+    width: min(300px, 64vw);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    pointer-events: none;
+    z-index: 36;
+    direction: ltr;
+  }
+  .radio-msg {
+    background: rgba(8, 15, 29, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.38);
+    border-right: 3px solid #38bdf8;
+    color: #e0f2fe;
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.25;
+    backdrop-filter: blur(5px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    transform: translateX(-8px);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+  .radio-msg.show { opacity: 1; transform: translateX(0); }
+  .radio-msg.urgent { border-right-color: #f43f5e; border-color: rgba(244, 63, 94, 0.45); color: #ffe4e6; }
+  .radio-msg.dispatch { border-right-color: #facc15; border-color: rgba(250, 204, 21, 0.45); color: #fef9c3; }
+  .radio-msg.search { border-right-color: #22d3ee; border-color: rgba(34, 211, 238, 0.4); color: #cffafe; }
+  #targetInfo { position: fixed; top: calc(50% - 46px); left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.78); padding: 2px 10px; border-radius: 99px; font-size: 0.72rem; font-weight: 800; display: none; z-index: 13; white-space: nowrap; border: 1px solid rgba(255,255,255,0.2); }
+  #locPill {
+    position: fixed; top: max(54px, calc(env(safe-area-inset-top) + 48px)); left: 50%; transform: translateX(-50%);
+    background: rgba(10,14,23,0.86); border: 1px solid rgba(255,255,255,0.22); border-radius: 999px;
+    padding: 3px 13px; font-size: 0.72rem; font-weight: 700; color: #f8fafc;
+    display: none; z-index: 15; backdrop-filter: blur(6px); white-space: nowrap;
+  }
+  #locPill.show { display: block; }
+
+  #missionBox {
+    margin-top: 3px; max-width: min(44vw, 225px);
+    background: rgba(10,14,23,0.86); border: 1px solid rgba(250,204,21,0.52);
+    border-right: 3px solid #facc15; border-radius: 10px;
+    padding: 5px 8px; display: none; backdrop-filter: blur(6px); pointer-events: auto;
+  }
+  #missionBox.show { display: block; }
+  #missionTitle { font-size: 0.72rem; font-weight: 900; color: #fde047; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  #missionStep { font-size: 0.67rem; color: #e2e8f0; margin-top: 2px; line-height: 1.3; }
+  #missionSkipBtn { background: rgba(250,204,21,0.16); border: 1px solid rgba(250,204,21,0.4); color: #fde047; border-radius: 6px; font-size: 0.6rem; padding: 1px 6px; font-family: inherit; font-weight: 800; cursor: pointer; }
+
+  /* Mobile Controls */
+  #joystickZone {
+    position: fixed;
+    bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px));
+    left: max(18px, env(safe-area-inset-left));
+    width: 112px; height: 112px; border-radius: 50%;
+    background: rgba(15, 23, 42, 0.34);
+    border: 2px solid rgba(255, 255, 255, 0.34);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+    z-index: 16; pointer-events: auto;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #joystickKnob {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: rgba(226, 232, 240, 0.55);
+    border: 2px solid rgba(255, 255, 255, 0.88);
+    pointer-events: none;
+  }
+  #btnShootLeft {
+    position: fixed;
+    bottom: max(206px, calc(env(safe-area-inset-bottom) + 206px));
+    left: max(22px, env(safe-area-inset-left));
+    width: 52px; height: 52px; border-radius: 50%;
+    background: rgba(15, 23, 42, 0.68); border: 1.5px solid rgba(255, 255, 255, 0.38);
+    color: #fff; font-size: 1.2rem;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 16; pointer-events: auto; cursor: pointer;
+  }
+  #btnShootLeft.firing { background: rgba(239,68,68,0.82); border-color: #fff; transform: scale(0.92); }
+
+  #btnShootRight {
+    position: fixed;
+    bottom: max(84px, calc(env(safe-area-inset-bottom) + 84px));
+    right: max(20px, env(safe-area-inset-right));
+    width: 70px; height: 70px; border-radius: 50%;
+    background: rgba(239, 68, 68, 0.52); border: 2px solid rgba(255, 255, 255, 0.72);
+    color: #fff; font-size: 1.48rem;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 17; pointer-events: auto; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(239,68,68,0.32);
+  }
+  #btnShootRight.firing { background: rgba(239,68,68,0.92); border-color: #fff; transform: scale(0.94); }
+
+  #btnJump {
+    position: fixed;
+    bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px));
+    right: max(112px, calc(env(safe-area-inset-right) + 112px));
+    width: 48px; height: 48px; border-radius: 50%;
+    background: var(--glass); border: 1.5px solid var(--border);
+    color: #fff; font-size: 1.05rem;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 16; pointer-events: auto; cursor: pointer;
+  }
+  #btnAim {
+    position: fixed;
+    bottom: max(144px, calc(env(safe-area-inset-bottom) + 144px));
+    right: max(112px, calc(env(safe-area-inset-right) + 112px));
+    width: 50px; height: 50px; border-radius: 50%;
+    background: var(--glass); border: 1.5px solid var(--border);
+    color: #fff; font-size: 1.15rem;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 16; pointer-events: auto; cursor: pointer;
+  }
+  #btnAim.active { background: rgba(245,158,11,0.58); border-color: var(--amber); }
+
+  #btnReload {
+    position: fixed;
+    bottom: max(174px, calc(env(safe-area-inset-bottom) + 174px));
+    right: max(30px, env(safe-area-inset-right));
+    width: 48px; height: 48px; border-radius: 50%;
+    background: var(--glass); border: 1.5px solid var(--border);
+    color: #fff; font-size: 1.02rem;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 16; pointer-events: auto; cursor: pointer;
+  }
+
+  #stanceControls {
+    position: fixed;
+    right: max(20px, env(safe-area-inset-right));
+    bottom: max(238px, calc(env(safe-area-inset-bottom) + 238px));
+    display: flex; flex-direction: row; gap: 10px;
+    z-index: 16; pointer-events: auto;
+  }
+  #stanceControls button {
+    width: 42px; height: 42px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: rgba(15, 23, 42, 0.86);
+    border: 1.5px solid rgba(255, 255, 255, 0.34);
+    color: #fff; font-size: 17px; cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    touch-action: manipulation;
+  }
+  #stanceControls button.active {
+    border-color: var(--amber);
+    background: rgba(245, 158, 11, 0.38);
+  }
+
+  /* Bottom Weapon Tray */
+  #weaponTray {
+    position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px; z-index: 18; pointer-events: auto;
+    max-width: 94vw;
+  }
+  .wp-slot {
+    min-width: 122px; background: rgba(10,14,23,0.88); border: 1.5px solid rgba(255,255,255,0.22);
+    border-bottom: 3px solid var(--amber); border-radius: 10px; padding: 5px 12px;
+    display: flex; flex-direction: column; align-items: center; cursor: pointer; backdrop-filter: blur(6px);
+  }
+  .wp-slot-name { font-size: 0.72rem; font-weight: 800; color: #f8fafc; white-space: nowrap; }
+  .wp-slot-ammo { font-family: 'Orbitron', monospace; font-size: 0.74rem; color: #fde68a; direction: ltr; }
+  .wp-mini-btn { width: 34px; height: 34px; border-radius: 9px; background: var(--glass); border: 1px solid var(--border); color: #fff; font-size: 0.88rem; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+  #vhContextLayer {
+    position: fixed;
+    right: var(--hud-safe-sides);
+    bottom: calc(var(--hud-safe-bottom) + 292px);
+    display: flex;
+    gap: 8px;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .vh-ctx-btn {
+    pointer-events: auto;
+    padding: 8px 13px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1.5px solid rgba(56, 189, 248, 0.65);
+    color: #f8fafc;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    display: none;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 5px 16px rgba(0,0,0,0.48);
+    touch-action: manipulation;
+  }
+  .vh-ctx-btn.is-visible { display: inline-flex; }
+  .vh-ctx-btn[data-ctx="reload"] { border-color: rgba(250, 204, 21, 0.78); color: #fef08a; }
+  .vh-ctx-btn[data-ctx="vehicle"] { border-color: rgba(239, 68, 68, 0.78); color: #fecaca; }
+
+  #contextStack {
+    position: fixed;
+    bottom: calc(var(--hud-safe-bottom) + 338px);
+    right: var(--hud-safe-sides);
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+    z-index: 19; pointer-events: none; max-width: 210px;
+  }
+  .ctx-btn {
+    pointer-events: auto; display: none; align-items: center; gap: 6px;
+    background: rgba(12,18,30,0.94); border: 1.5px solid var(--amber); color: #fef3c7;
+    padding: 8px 13px; border-radius: 16px; font-family: inherit; font-weight: 800; font-size: 0.76rem;
+    cursor: pointer; backdrop-filter: blur(6px); box-shadow: 0 5px 16px rgba(0,0,0,0.52); white-space: nowrap;
+  }
+  .ctx-btn.show { display: flex; }
+  .ctx-btn.shop { border-color: #ef4444; background: rgba(127,29,29,0.92); }
+  .ctx-btn.npc { border-color: #22d3ee; background: rgba(8,51,68,0.92); }
+  .ctx-btn.mod { border-color: #a855f7; background: rgba(59,7,100,0.92); }
+  .ctx-btn.police { border-color: #3b82f6; background: rgba(23,37,84,0.92); }
+  .ctx-btn.door { border-color: #10b981; background: rgba(6,78,59,0.92); color: #ecfdf5; }
+  .ctx-btn.prop { border-color: #f59e0b; background: rgba(120,53,15,0.92); color: #fef3c7; }
+  .ctx-btn.elev { border-color: #38bdf8; background: rgba(12,74,110,0.92); color: #e0f2fe; }
+
+  /* Driving UI */
+  #btnDrift {
+    position: fixed;
+    bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px));
+    right: max(18px, env(safe-area-inset-right));
+    padding: 13px 18px; border-radius: 14px;
+    background: rgba(34,211,238,0.42); border: 2px solid #67e8f9;
+    color: #fff; font-family: inherit; font-weight: 900; font-size: 0.84rem;
+    display: none; z-index: 17; pointer-events: auto; cursor: pointer;
+  }
+  #btnDrift.active { background: rgba(34,211,238,0.85); color: #04101a; }
+  #btnExitCar {
+    position: fixed;
+    bottom: max(142px, calc(env(safe-area-inset-bottom) + 142px));
+    right: max(18px, env(safe-area-inset-right));
+    padding: 9px 14px; border-radius: 12px;
+    background: rgba(239,68,68,0.78); border: 1.5px solid #fca5a5;
+    color: #fff; font-family: inherit; font-weight: 800; font-size: 0.78rem;
+    display: none; z-index: 17; pointer-events: auto; cursor: pointer;
+  }
+  #btnRadio {
+    position: fixed;
+    bottom: max(194px, calc(env(safe-area-inset-bottom) + 194px));
+    right: max(18px, env(safe-area-inset-right));
+    padding: 7px 12px; border-radius: 10px;
+    background: rgba(10,14,23,0.86); border: 1px solid rgba(34,211,238,0.45);
+    color: #e0f2fe; font-size: 0.74rem; font-weight: 800;
+    display: none; z-index: 17; pointer-events: auto; cursor: pointer;
+  }
+  #btnNitro {
+    position: fixed;
+    bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px));
+    left: max(188px, calc(env(safe-area-inset-left) + 188px));
+    padding: 12px 15px; border-radius: 14px;
+    background: rgba(6,182,212,0.38); border: 2px solid #67e8f9;
+    color: #e0f2fe; font-family: inherit; font-weight: 900; font-size: 0.82rem;
+    display: none; z-index: 17; pointer-events: auto; cursor: pointer;
+  }
+  #btnHeliUp, #btnHeliDown, #btnVehFire {
+    display: none; position: fixed; z-index: 46; pointer-events: auto; cursor: pointer;
+    border-radius: 16px; border: 2px solid rgba(250,204,21,0.75);
+    background: rgba(15,23,42,0.86); color: #f8fafc; font-weight: 800;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45); touch-action: none; user-select: none;
+  }
+  #btnHeliUp { left: max(148px, calc(env(safe-area-inset-left) + 148px)); bottom: max(142px, calc(env(safe-area-inset-bottom) + 142px)); width: 58px; height: 52px; padding: 0; font-size: 1.45rem; display: none; line-height: 50px; text-align: center; }
+  #btnHeliDown { left: max(148px, calc(env(safe-area-inset-left) + 148px)); bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px)); width: 58px; height: 52px; padding: 0; font-size: 1.45rem; display: none; line-height: 50px; text-align: center; }
+  #btnVehFire { right: max(18px, calc(env(safe-area-inset-right) + 18px)); bottom: max(214px, calc(env(safe-area-inset-bottom) + 214px)); padding: 14px 22px; font-size: 1.05rem; background: rgba(185,28,28,0.92); border-color: #fca5a5; }
+  #btnHeliUp.active, #btnHeliDown.active { background: rgba(250,204,21,0.9); color: #0f172a; }
+  #btnVehFire.active { background: rgba(239,68,68,0.98); transform: scale(0.95); }
+  #btnNitro.active { background: rgba(34,211,238,0.88); color: #04101a; box-shadow: 0 0 18px rgba(34,211,238,0.7); }
+  #btnHorn {
+    position: fixed;
+    bottom: max(136px, calc(env(safe-area-inset-bottom) + 136px));
+    left: max(148px, calc(env(safe-area-inset-left) + 148px));
+    padding: 8px 13px; border-radius: 12px;
+    background: rgba(245,158,11,0.3); border: 1.5px solid #fbbf24;
+    color: #fef3c7; font-family: inherit; font-weight: 800; font-size: 0.76rem;
+    display: none; z-index: 17; pointer-events: auto; cursor: pointer;
+  }
+  #speedo {
+    position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    background: var(--glass); border: 1px solid rgba(34,211,238,0.38); border-radius: 12px;
+    padding: 5px 14px; text-align: center; display: none; z-index: 15; backdrop-filter: blur(6px);
+  }
+  #speedVal { font-family: 'Orbitron', monospace; font-size: 1.35rem; font-weight: 800; color: var(--cyan); line-height: 1; direction: ltr; }
+  #carMeta { font-size: 0.64rem; color: #e2e8f0; direction: ltr; white-space: nowrap; }
+  #driftBadge { font-size: 0.64rem; font-weight: 900; color: var(--amber); opacity: 0; }
+  #driftBadge.on { opacity: 1; }
+  #nitroWrap { width: 100%; height: 5px; background: rgba(255,255,255,0.14); border-radius: 99px; overflow: hidden; margin-top: 3px; border: 1px solid rgba(34,211,238,0.3); }
+  #nitroFill { height: 100%; width: 100%; background: linear-gradient(90deg,#06b6d4,#67e8f9,#fde047); transition: width 0.06s; }
+
+  #sniperScope { position: fixed; inset: 0; z-index: 14; pointer-events: none; display: none; background: radial-gradient(circle at 50% 50%,transparent 28%,rgba(2,6,23,0.92) 48%,#000 68%); }
+  #sniperScope::before,#sniperScope::after { content:''; position:absolute; background:rgba(34,211,238,0.65); }
+  #sniperScope::before { left:50%; top:0; width:1.5px; height:100%; transform:translateX(-50%); }
+  #sniperScope::after { top:50%; left:0; height:1.5px; width:100%; transform:translateY(-50%); }
+  #sniperDot { position:absolute; top:50%; left:50%; width:6px; height:6px; border-radius:50%; background:#ef4444; transform:translate(-50%,-50%); box-shadow:0 0 8px #ef4444; }
+  #stuntPop { position:fixed; top:116px; left:50%; transform:translateX(-50%); z-index:35; pointer-events:none; font-weight:900; font-size:1rem; color:#fde047; text-shadow:0 3px 12px #000; background:rgba(15,23,42,0.86); border:1.5px solid rgba(250,204,21,0.6); padding:5px 14px; border-radius:999px; opacity:0; transition:opacity 0.22s; white-space:nowrap; }
+  #stuntPop.show { opacity:1; }
+
+  .vhNum {
+    position: fixed; left: 50%; top: 44%; z-index: 30;
+    font-weight: 900; font-size: 1.08rem; pointer-events: none;
+    text-shadow: 0 2px 4px #000; opacity: 0;
+  }
+  .vhNum.pop { animation: vhUp 0.68s forwards; }
+  @keyframes vhUp {
+    0% { transform: translateY(0); opacity: 1; }
+    100% { transform: translateY(-54px); opacity: 0; }
+  }
+
+  /* Wall Gun Shop */
+  #wallShopBar {
+    position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    width: min(510px, 94vw); background: rgba(10, 14, 23, 0.9);
+    border: 1px solid rgba(245, 158, 11, 0.58); border-radius: 16px; padding: 12px 15px;
+    backdrop-filter: blur(12px); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7);
+    z-index: 50; display: none; pointer-events: auto;
+  }
+
+  #espressoBar {
+    display: none; position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    width: min(560px, 94vw); background: rgba(24, 18, 14, 0.94);
+    border: 1.5px solid rgba(245, 158, 11, 0.65); border-radius: 14px;
+    padding: 10px 14px; z-index: 42; backdrop-filter: blur(10px);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55); color: #f5efe6;
+    font-family: 'Heebo', system-ui, sans-serif;
+  }
+  #espressoBar.open { display: block; }
+  .ctx-btn.reg { border-color: #4ade80; background: rgba(6,78,59,0.94); color: #ecfdf5; }
+  #regMiniHud {
+    display: none; position: fixed; top: 10px; left: 12px; right: 64px; z-index: 60;
+    align-items: center; justify-content: space-between; gap: 8px;
+    pointer-events: none; font-family: 'Heebo', system-ui, sans-serif; direction: ltr;
+  }
+  #regMiniHud.open { display: flex; }
+  .rmh-group { display: flex; align-items: center; gap: 6px; pointer-events: auto; flex-wrap: nowrap; }
+  .rmh-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(14, 18, 24, 0.80); border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 999px; padding: 5px 11px; color: #f8fafc;
+    font-size: 11.5px; font-weight: 800; backdrop-filter: blur(8px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.42); white-space: nowrap;
+  }
+  .rmh-pill .t { color: #fbbf24; }
+  .rmh-pill .a { color: #4ade80; }
+  .rmh-btn {
+    border: 1px solid rgba(255,255,255,0.24); background: rgba(14, 18, 24, 0.84);
+    color: #f8fafc; border-radius: 999px; padding: 5px 12px;
+    font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    backdrop-filter: blur(8px); box-shadow: 0 4px 12px rgba(0,0,0,0.42); white-space: nowrap;
+  }
+  .rmh-btn:active { transform: scale(0.95); }
+  .rmh-btn.drawer { border-color: rgba(74,222,128,0.65); color: #bbf7d0; }
+  .rmh-btn.reset { border-color: rgba(251,191,36,0.55); color: #fde68a; padding: 5px 9px; }
+  .rmh-btn.close { border-color: rgba(239,68,68,0.7); background: rgba(127,29,29,0.88); color: #fecaca; }
+  #crCloseBtn {
+    position: fixed;
+    left: max(18px, calc(50% - 210px));
+    top: 52%;
+    transform: translateY(-50%);
+    z-index: 62;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    pointer-events: auto;
+  }
+  #crCloseBtn:active { transform: translateY(-50%) scale(0.95); }
+  #regMiniToast {
+    display: none; position: fixed; top: 48px; left: 50%; transform: translateX(-50%);
+    z-index: 61; pointer-events: none;
+    background: rgba(15, 23, 42, 0.90); border: 1px solid rgba(74,222,128,0.55);
+    color: #ecfdf5; border-radius: 999px; padding: 4px 13px;
+    font-family: 'Heebo', system-ui, sans-serif; font-size: 11.5px; font-weight: 800;
+    direction: ltr; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+  }
+  #regMiniToast.show { display: block; }
+  #regMiniToast.warn { border-color: rgba(239,68,68,0.75); background: rgba(69,10,10,0.92); color: #fecaca; }
+  #regSessionPill {
+    display: none; position: fixed; top: 94px; right: 12px; z-index: 38;
+    background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(74, 222, 128, 0.55);
+    border-radius: 999px; padding: 4px 10px; font-family: 'Heebo', system-ui, sans-serif;
+    font-size: 11px; font-weight: 700; color: #f8fafc; direction: ltr;
+    cursor: pointer; backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+  }
+  #regSessionPill.show { display: inline-flex; align-items: center; gap: 6px; }
+  #regSessionPill .t { color: #fbbf24; }
+  #regSessionPill .a { color: #4ade80; }
+  #regSessionPill .x { opacity: 0.7; font-size: 10px; }
+  .esp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+  .esp-title { font-size: 14px; font-weight: 800; color: #fbbf24; }
+  .esp-status { font-size: 12px; color: #d6ccc2; }
+  .esp-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .esp-drink-btn {
+    border: 1px solid rgba(255,255,255,0.22); border-radius: 10px;
+    padding: 8px 6px; font-family: inherit; font-size: 12px; font-weight: 800;
+    color: #fff; cursor: pointer; text-align: center; transition: transform .12s, box-shadow .15s;
+  }
+  .esp-drink-btn:active { transform: scale(0.96); }
+  .esp-drink-btn small { display: block; font-size: 10.5px; font-weight: 600; opacity: 0.9; margin-top: 2px; }
+  .esp-ready-row { display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .esp-ready-row.show { display: grid; }
+  .esp-act-btn {
+    border: none; border-radius: 10px; padding: 9px 10px; font-family: inherit;
+    font-size: 13px; font-weight: 800; cursor: pointer; color: #fff;
+  }
+  .esp-drink-act { background: linear-gradient(135deg, #16a34a, #22c55e); }
+  .esp-sell-act { background: linear-gradient(135deg, #d97706, #f59e0b); }
+  .esp-close-btn {
+    background: rgba(239,68,68,0.25); border: 1px solid rgba(239,68,68,0.55);
+    color: #fecaca; border-radius: 8px; padding: 4px 10px; font-size: 11px;
+    font-weight: 700; cursor: pointer;
+  }
+  #wallShopBar.open { display: block; }
+  .ws-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .ws-title { font-weight: 900; font-size: 1.08rem; color: #fde68a; }
+  .ws-price { font-family: 'Orbitron', monospace; color: #4ade80; font-weight: 800; direction: ltr; }
+  #wsMsg { font-size: 0.79rem; color: #fde68a; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.28); border-radius: 9px; padding: 6px 10px; margin-bottom: 10px; text-align: center; line-height: 1.38; }
+  #wsMsg.ok { color: #86efac; background: rgba(34,197,94,0.14); border-color: rgba(34,197,94,0.35); }
+  #wsMsg.err { color: #fca5a5; background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.35); }
+  .ws-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; font-size: 0.73rem; color: #cbd5e1; }
+  .ws-stat-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 3px; }
+  .ws-stat-fill { height: 100%; background: linear-gradient(90deg, #f59e0b, #ef4444); transition: width 0.2s; }
+  .ws-actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+  .ws-btn { flex: 1; padding: 9px 10px; border-radius: 9px; font-family: inherit; font-weight: 800; font-size: 0.8rem; border: none; cursor: pointer; }
+  .ws-btn.nav { flex: 0 0 42px; background: rgba(255,255,255,0.12); color: #fff; font-size: 1rem; border: 1px solid rgba(255,255,255,0.2); }
+  .ws-btn.buy { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #0b0f19; }
+  .ws-btn.sec { background: rgba(255,255,255,0.1); color: #f8fafc; border: 1px solid rgba(255,255,255,0.2); }
+  .ws-btn.close { flex: 0 0 auto; background: rgba(239,68,68,0.25); color: #fca5a5; border: 1px solid rgba(239,68,68,0.5); }
+
+  /* Modals */
+  .modal-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(4,7,15,0.78); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 14px; pointer-events: auto; }
+  .modal-backdrop.open { display: flex; }
+  .modal-card { width: min(500px, 100%); max-height: 85vh; overflow-y: auto; background: #0f172a; border: 1px solid rgba(168,85,247,0.55); border-radius: 16px; padding: 16px; box-shadow: 0 24px 60px rgba(0,0,0,0.85); }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 10px; margin-bottom: 12px; }
+  .modal-title { margin: 0; font-size: 1.15rem; font-weight: 900; color: #fde68a; }
+  .close-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 700; cursor: pointer; }
+  .wp-grid { display: grid; gap: 9px; }
+  .wp-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .wc-row { display: flex; justify-content: space-between; align-items: center; }
+  .btn-p { flex: 1; padding: 8px 10px; border-radius: 8px; border: none; background: linear-gradient(135deg,#f59e0b,#ea580c); color: #0b0f19; font-weight: 900; font-family: inherit; cursor: pointer; }
+  .color-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; }
+  .color-swatch { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); cursor: pointer; }
+  .npc-log { background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 10px; max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
+  .msg { padding: 6px 10px; border-radius: 10px; font-size: 0.85rem; max-width: 88%; }
+  .msg.npc { background: rgba(34,211,238,0.15); border: 1px solid rgba(34,211,238,0.3); align-self: flex-start; }
+  .msg.user { background: rgba(245,158,11,0.2); border: 1px solid rgba(245,158,11,0.35); align-self: flex-end; }
+  .qr-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .qr-btn { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #e2e8f0; border-radius: 999px; padding: 5px 10px; font-size: 0.76rem; cursor: pointer; font-family: inherit; }
+  .chat-row { display: flex; gap: 8px; }
+  .resume-card {
+    background: linear-gradient(145deg, rgba(15,23,42,0.96), rgba(30,41,59,0.92));
+    border: 1.5px solid rgba(56,189,248,0.55); border-radius: 12px;
+    padding: 12px; color: #f8fafc; direction: ltr; margin: 4px 0;
+  }
+  .resume-title { font-size: 0.96rem; font-weight: 900; color: #fde68a; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.14); padding-bottom: 5px; }
+  .resume-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+  .resume-row {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px; padding: 6px 9px; display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.82rem; font-weight: 700;
+  }
+  .resume-row .rv { font-family: 'Orbitron', monospace; color: #38bdf8; font-weight: 900; direction: ltr; }
+  .resume-armed {
+    border-radius: 8px; padding: 7px 10px; font-size: 0.84rem; font-weight: 900;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .resume-armed.yes { background: rgba(239,68,68,0.22); border: 1px solid rgba(248,113,113,0.7); color: #fecaca; }
+  .resume-armed.no { background: rgba(34,197,94,0.20); border: 1px solid rgba(74,222,128,0.65); color: #bbf7d0; }
+  #npcQuickReplies.cafe-choices { display: flex; flex-direction: column; gap: 7px; }
+  #npcQuickReplies.cafe-choices .qr-btn {
+    width: 100%; padding: 9px 12px; font-size: 0.88rem; font-weight: 800;
+    border-radius: 10px; text-align: right;
+    background: rgba(34,211,238,0.14); border: 1.5px solid rgba(34,211,238,0.45); color: #f8fafc;
+  }
+  #npcQuickReplies.cafe-choices .qr-btn.accent { background: rgba(34,197,94,0.22); border-color: rgba(74,222,128,0.65); color: #dcfce7; }
+  #npcQuickReplies.cafe-choices .qr-btn.warn { background: rgba(245,158,11,0.20); border-color: rgba(251,191,36,0.6); color: #fef3c7; }
+  #npcQuickReplies.cafe-choices .qr-btn.muted { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.22); color: #cbd5e1; }
+  #npcInput { flex: 1; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 8px 10px; color: #fff; font-family: inherit; outline: none; }
+
+  .vhOv { position: fixed; inset: 0; z-index: 90; background: #040711e8; display: none; flex-direction: column; gap: 14px; align-items: center; justify-content: center; }
+  .vhOv.open { display: flex; }
+  .vhOv button, .vhOv label { font: 800 0.95rem Heebo, sans-serif; color: #fff; background: #1e293b; border: 1px solid #ffffff44; border-radius: 10px; padding: 10px 18px; min-width: 230px; text-align: center; cursor: pointer; }
+  #vhBig { width: min(92vw, 80vh); height: min(92vw, 80vh); border-radius: 14px; }
+  .spawn-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 340px; }
+  .spawn-row button { min-width: 102px; padding: 7px 10px; font-size: 0.78rem; background: #0f172a; border-color: #22d3ee66; }
+
+  @media (max-height: 520px) and (orientation: landscape) {
+    #joystickZone { width: 92px; height: 92px; bottom: 58px; }
+    #btnShootLeft { bottom: 164px; width: 44px; height: 44px; }
+    #btnShootRight { bottom: 60px; width: 58px; height: 58px; }
+    #btnJump { bottom: 56px; right: 94px; width: 40px; height: 40px; }
+    #btnAim { bottom: 112px; right: 94px; width: 42px; height: 42px; }
+    #btnReload { bottom: 132px; right: 24px; width: 40px; height: 40px; }
+    #stanceControls { bottom: 186px; right: 20px; gap: 8px; }
+    #stanceControls button { width: 36px; height: 36px; font-size: 15px; }
+    #contextStack { bottom: 266px; right: 14px; }
+    #weaponTray { bottom: 6px; transform: translateX(-50%) scale(0.86); }
+    #btnDrift { bottom: 56px; }
+    #btnExitCar { bottom: 116px; }
+    #btnRadio { bottom: 166px; }
+    #btnNitro { bottom: 56px; left: 122px; }
+    #btnHorn { bottom: 112px; left: 122px; }
+  }
+  @media (max-width: 520px) {
+    #btnDrift { bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px)); right: max(12px, env(safe-area-inset-right)); padding: 11px 13px; font-size: 0.78rem; }
+    #btnNitro { bottom: max(136px, calc(env(safe-area-inset-bottom) + 136px)); left: max(138px, calc(env(safe-area-inset-left) + 138px)); padding: 9px 12px; font-size: 0.76rem; }
+    #btnHorn { bottom: max(186px, calc(env(safe-area-inset-bottom) + 186px)); left: max(138px, calc(env(safe-area-inset-left) + 138px)); padding: 7px 11px; font-size: 0.72rem; }
+    #locPill { top: max(132px, calc(env(safe-area-inset-top) + 126px)); font-size: 0.68rem; }
+    #minimap { width: 88px; height: 88px; }
+  }
+
+  /* =========================================================================
+     MOBILE LANDSCAPE (HORIZONTAL) OPTIMIZATION
+     ========================================================================= */
+  @media (orientation: landscape) and (max-height: 560px) {
+    #topLeftHud {
+      top: max(6px, env(safe-area-inset-top));
+      left: max(8px, env(safe-area-inset-left));
+      gap: 3px;
+      max-width: 210px;
+    }
+    .cash-pill { font-size: 0.78rem; padding: 2px 7px; }
+    .star { font-size: 0.82rem; }
+    .bars { width: 132px; padding: 3px 6px; gap: 2px; }
+    .bar-track { height: 6px; }
+    .bar-lbl { font-size: 0.56rem; }
+    #vhLv { width: 132px; font-size: 0.62rem; padding: 2px 6px; }
+    #vhGear {
+      top: max(6px, env(safe-area-inset-top));
+      left: max(148px, calc(env(safe-area-inset-left) + 148px));
+      width: 28px; height: 28px; font-size: 0.75rem;
+    }
+
+    #topRightHud {
+      top: max(6px, env(safe-area-inset-top));
+      right: max(8px, env(safe-area-inset-right));
+      gap: 5px;
+    }
+    .mini-icons {
+      grid-template-columns: repeat(4, 28px);
+      gap: 4px;
+    }
+    .icon-btn {
+      width: 28px; height: 28px; font-size: 0.74rem;
+    }
+    .icon-btn.fpp-top { font-size: 0.5rem; }
+    #minimap {
+      width: clamp(72px, 18vh, 96px);
+      height: clamp(72px, 18vh, 96px);
+      border-radius: 10px;
+    }
+
+    #joystickZone {
+      bottom: auto;
+      left: 0; top: 0;
+      transform: scale(0.84);
+      transform-origin: center center;
+      pointer-events: none;
+      transition: opacity 0.08s ease;
+    }
+    #joystickZone.floating-idle {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    #joystickZone.floating-active {
+      opacity: 1 !important;
+      pointer-events: none !important;
+    }
+    #ctxCar {
+      position: fixed !important;
+      left: 50% !important;
+      top: 64% !important;
+      bottom: auto !important;
+      right: auto !important;
+      transform: translateX(-50%) !important;
+      padding: 4px 14px !important;
+      font-size: 0.72rem !important;
+      font-weight: 900 !important;
+      letter-spacing: 0.1em;
+      border-radius: 999px !important;
+      min-width: 0 !important;
+      width: auto !important;
+      line-height: 1.25 !important;
+      z-index: 26 !important;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    }
+    #btnShootLeft {
+      bottom: max(126px, calc(env(safe-area-inset-bottom) + 122px));
+      left: max(18px, calc(env(safe-area-inset-left) + 14px));
+      transform: scale(0.82);
+      transform-origin: bottom left;
+    }
+
+    #btnShootRight {
+      bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px));
+      right: max(16px, calc(env(safe-area-inset-right) + 14px));
+      transform: scale(0.84);
+      transform-origin: bottom right;
+    }
+    #btnAim {
+      bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px)) !important;
+      right: max(100px, calc(env(safe-area-inset-right) + 96px)) !important;
+      transform: scale(0.82);
+      transform-origin: bottom right;
+    }
+    #btnReload {
+      bottom: max(76px, calc(env(safe-area-inset-bottom) + 72px)) !important;
+      right: max(100px, calc(env(safe-area-inset-right) + 96px)) !important;
+      transform: scale(0.82);
+      transform-origin: bottom right;
+    }
+    #btnJump {
+      bottom: max(98px, calc(env(safe-area-inset-bottom) + 94px)) !important;
+      right: max(22px, calc(env(safe-area-inset-right) + 20px)) !important;
+      transform: scale(0.82);
+      transform-origin: bottom right;
+    }
+    #stanceBar, #stanceRow {
+      bottom: max(148px, calc(env(safe-area-inset-bottom) + 144px)) !important;
+      right: max(16px, calc(env(safe-area-inset-right) + 14px)) !important;
+      transform: scale(0.84);
+      transform-origin: bottom right;
+    }
+    #drivingPad, #carActions, #vehicleControls {
+      bottom: max(14px, calc(env(safe-area-inset-bottom) + 12px)) !important;
+      right: max(16px, calc(env(safe-area-inset-right) + 14px)) !important;
+      transform: scale(0.86);
+      transform-origin: bottom right;
+    }
+    #bottomCenterHud, #weaponBar, #speedHud {
+      bottom: max(6px, env(safe-area-inset-bottom)) !important;
+      transform: translateX(-50%) scale(0.84);
+      transform-origin: bottom center;
+    }
+    #startOverlay { padding: 10px 18px; }
+    .brand-title { font-size: clamp(1.6rem, 6vh, 2.4rem); margin-bottom: 4px; }
+    .brand-sub { font-size: 0.8rem; margin-bottom: 10px; }
+    .pill-row { margin-bottom: 12px; gap: 5px; }
+    .pill { font-size: 0.68rem; padding: 3px 9px; }
+    #startBtn { padding: 9px 32px; font-size: 0.95rem; }
+    .hint-line { margin-top: 8px; font-size: 0.65rem; }
+  }
+
+/* === AUTHENTIC PUBG MOBILE CUSTOM-SVG HUD === */
+:root {
+  --p-glass: rgba(18, 22, 28, 0.46);
+  --p-glass-hi: rgba(255, 255, 255, 0.18);
+  --p-rim: rgba(255, 255, 255, 0.56);
+  --p-rim-dim: rgba(255, 255, 255, 0.30);
+  --p-gold: #f5b014;
+  --p-white: #f8fafc;
+}
+#hud, .vhOv, #startOverlay, #deadOverlay {
+  font-family: 'Segoe UI', 'Roboto', 'Inter', system-ui, sans-serif;
+  letter-spacing: 0.03em;
+}
+/* Ensure crisp vector sizing & zero emoji fallback inside all HUD buttons */
+#hud button svg {
+  display: block;
+  pointer-events: none;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+
+/* Fix top-left overlap between gear button & cash readout seen in screenshot */
+#topBar { gap: 8px !important; }
+#vhGear {
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+  margin-right: 4px !important;
+  flex-shrink: 0 !important;
+}
+#cashText {
+  font-weight: 800 !important;
+  font-size: 14px !important;
+  color: #f8fafc !important;
+  background: var(--p-glass) !important;
+  border: 1px solid var(--p-rim-dim) !important;
+  border-radius: 5px !important;
+  padding: 3px 9px !important;
+  text-shadow: 0 1px 2px #000 !important;
+  backdrop-filter: blur(5px) !important;
+}
+
+/* Top-right utility icons: clean circular monochrome PUBG buttons */
+.icon-btn {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: var(--p-glass) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  border: 1.2px solid var(--p-rim-dim) !important;
+  border-radius: 50% !important;
+  color: var(--p-white) !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.38) !important;
+  padding: 0 !important;
+}
+.icon-btn:active {
+  transform: scale(0.92) !important;
+  background: rgba(255,255,255,0.26) !important;
+  border-color: var(--p-white) !important;
+}
+.icon-btn.fpp-top, #btnCamTop {
+  border-radius: 50% !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+  border-color: var(--p-rim) !important;
+  color: var(--p-white) !important;
+}
+
+/* Slim PUBG-style HP / Armor bars */
+#barsWrap {
+  background: rgba(14, 18, 24, 0.52) !important;
+  backdrop-filter: blur(5px) !important;
+  border: 1px solid rgba(255,255,255,0.22) !important;
+  border-left: 2.5px solid var(--p-gold) !important;
+  border-radius: 4px !important;
+  padding: 4px 7px !important;
+}
+#missionBox {
+  background: rgba(14, 18, 24, 0.52) !important;
+  backdrop-filter: blur(5px) !important;
+  border: 1px solid rgba(255,255,255,0.22) !important;
+  border-left: 2.5px solid var(--p-gold) !important;
+  border-radius: 4px !important;
+}
+#missionSkipBtn {
+  background: rgba(255,255,255,0.12) !important;
+  border: 1px solid rgba(255,255,255,0.45) !important;
+  color: #fff !important;
+  border-radius: 3px !important;
+  font-size: 9px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.08em !important;
+}
+#locPill {
+  background: rgba(14, 18, 24, 0.50) !important;
+  border: 1px solid rgba(255,255,255,0.20) !important;
+  border-radius: 4px !important;
+  font-size: 10px !important;
+  letter-spacing: 0.08em !important;
+  color: #e2e8f0 !important;
+}
+
+/* Minimap: crisp PUBG square radar frame */
+#minimap {
+  border: 1.5px solid rgba(255,255,255,0.42) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.45) !important;
+}
+
+/* Primary FIRE buttons: PUBG dark circle with clean white rim + angled silver bullet SVG */
+#btnShootRight, #btnShootLeft, #btnVehFire {
+  align-items: center !important;
+  justify-content: center !important;
+  background: radial-gradient(circle, rgba(28,32,40,0.52) 45%, rgba(16,20,26,0.68) 100%) !important;
+  border: 2px solid rgba(255, 255, 255, 0.62) !important;
+  border-radius: 50% !important;
+  box-shadow: 0 0 0 3px rgba(0,0,0,0.22), 0 4px 16px rgba(0,0,0,0.42) !important;
+  backdrop-filter: blur(4px) !important;
+  padding: 0 !important;
+}
+#btnShootRight:active, #btnShootLeft:active, #btnVehFire:active {
+  transform: scale(0.92) !important;
+  background: rgba(245, 176, 20, 0.35) !important;
+  border-color: var(--p-gold) !important;
+  box-shadow: 0 0 18px rgba(245, 176, 20, 0.45) !important;
+}
+
+/* Action buttons (Aim, Reload, Jump, Crouch, Prone, Punch): circular PUBG glass + white SVG */
+#btnAim, #btnReload, #btnJump, #btnCrouch, #btnProne, #btnPunch {
+  align-items: center !important;
+  justify-content: center !important;
+  background: var(--p-glass) !important;
+  backdrop-filter: blur(5px) !important;
+  -webkit-backdrop-filter: blur(5px) !important;
+  border: 1.5px solid var(--p-rim) !important;
+  border-radius: 50% !important;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.38) !important;
+  color: #fff !important;
+  padding: 0 !important;
+}
+#btnAim.active, #btnCrouch.active, #btnProne.active {
+  border-color: var(--p-gold) !important;
+  background: rgba(245, 176, 20, 0.28) !important;
+  box-shadow: 0 0 12px rgba(245,176,20,0.42) !important;
+}
+#btnAim:active, #btnReload:active, #btnJump:active, #btnCrouch:active, #btnProne:active, #btnPunch:active {
+  transform: scale(0.90) !important;
+  background: var(--p-glass-hi) !important;
+  border-color: #fff !important;
+}
+
+/* Vehicle controls: sleek circular/custom-icon PUBG pads (NO "DRIFT" text — pure handbrake lever!) */
+#btnDrift, #btnExitCar, #btnNitro, #btnHorn, #btnRadio, #btnHeliUp, #btnHeliDown {
+  display: none;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  background: var(--p-glass) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  border: 1.6px solid var(--p-rim) !important;
+  color: #fff !important;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.40) !important;
+  padding: 0 !important;
+}
+#btnDrift {
+  width: 66px !important;
+  height: 66px !important;
+  border-radius: 50% !important;
+  border-color: rgba(255,255,255,0.72) !important;
+  background: radial-gradient(circle, rgba(24,28,36,0.58) 50%, rgba(12,16,22,0.78) 100%) !important;
+}
+#btnDrift:active {
+  transform: scale(0.91) rotate(-6deg) !important;
+  border-color: var(--p-gold) !important;
+  background: rgba(245,176,20,0.30) !important;
+}
+#btnExitCar {
+  width: 52px !important;
+  height: 52px !important;
+  border-radius: 50% !important;
+  border-color: rgba(255,255,255,0.62) !important;
+}
+#btnNitro {
+  width: 56px !important;
+  height: 56px !important;
+  border-radius: 50% !important;
+  border-color: rgba(245, 176, 20, 0.78) !important;
+}
+#btnNitro:active {
+  background: rgba(245, 176, 20, 0.35) !important;
+  box-shadow: 0 0 18px rgba(245,176,20,0.55) !important;
+}
+#btnHorn {
+  width: 48px !important;
+  height: 48px !important;
+  border-radius: 50% !important;
+}
+#btnRadio {
+  min-width: 72px !important;
+  height: 34px !important;
+  padding: 0 10px !important;
+  border-radius: 17px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+}
+#btnHeliUp, #btnHeliDown {
+  width: 50px !important;
+  height: 50px !important;
+  border-radius: 50% !important;
+}
+
+/* Context buttons: PUBG circular steering wheel for Drive + crisp dark cards */
+.ctx-btn {
+  display: none;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  background: rgba(16, 20, 26, 0.72) !important;
+  backdrop-filter: blur(8px) !important;
+  border: 1.5px solid rgba(255,255,255,0.52) !important;
+  border-radius: 6px !important;
+  color: #fff !important;
+  font-weight: 800 !important;
+  font-size: 11px !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.48) !important;
+}
+#ctxCar {
+  width: 68px !important;
+  height: 68px !important;
+  border-radius: 50% !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  padding: 0 !important;
+  font-size: 9px !important;
+  border-color: rgba(255,255,255,0.78) !important;
+  background: radial-gradient(circle, rgba(24,28,36,0.70), rgba(10,14,20,0.82)) !important;
+}
+
+/* Weapon slot bottom center — exact PUBG Mobile white-frame + gold underline */
+#weaponPill, .wp-pill {
+  background: rgba(16, 20, 26, 0.62) !important;
+  backdrop-filter: blur(6px) !important;
+  border: 1px solid rgba(255,255,255,0.36) !important;
+  border-bottom: 3px solid var(--p-gold) !important;
+  border-radius: 3px !important;
+  box-shadow: 0 3px 14px rgba(0,0,0,0.45) !important;
+}
+.wp-mini-btn {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: var(--p-glass) !important;
+  border: 1.2px solid var(--p-rim-dim) !important;
+  border-radius: 50% !important;
+  padding: 0 !important;
+}
+
+/* Speedometer — clean minimal PUBG/GTA gauge */
+#speedBox {
+  background: rgba(14, 18, 24, 0.60) !important;
+  backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(255,255,255,0.28) !important;
+  border-bottom: 2.5px solid var(--p-gold) !important;
+  border-radius: 5px !important;
+}
+#speedVal { color: #f8fafc !important; font-weight: 900 !important; }
+
+/* Start / Respawn / Menu */
+#startBtn, #respawnBtn, #vhGo {
+  background: linear-gradient(135deg, #f5b014, #d97706) !important;
+  color: #0b0f17 !important;
+  border: none !important;
+  border-radius: 5px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase !important;
+}
+#vhMenu, #vhDevMenu {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y !important;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  padding: 20px 16px 32px !important;
+  justify-content: safe center;
+}
+#vhMenu > *, #vhDevMenu > * {
+  flex-shrink: 0;
+}
+#vhMenu {
+  background: rgba(8, 11, 16, 0.94) !important;
+  border: 1px solid rgba(255,255,255,0.22) !important;
+}
+#vhDevMenu {
+  background: rgba(8, 11, 16, 0.96) !important;
+  border: 1px solid rgba(245, 176, 20, 0.38) !important;
+  gap: 8px;
+}
+#vhDevMenu > .vh-dev-head,
+#vhDevMenu > .vh-dev-toggle,
+#vhDevMenu > .vh-dev-panel {
+  width: min(340px, 90vw) !important;
+  max-width: 90vw;
+  box-sizing: border-box;
+}
+@media (max-height: 620px), (orientation: landscape) and (max-height: 680px) {
+  #vhMenu, #vhDevMenu {
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    padding: 14px 16px 36px !important;
+  }
+  #vhMenu button, #vhMenu label {
+    padding: 8px 14px !important;
+    font-size: 0.86rem !important;
+    min-width: 210px !important;
+  }
+}
+#vhDevMenu .vh-dev-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+#vhDevMenu .vh-dev-title {
+  color: #f5b014;
+  font-size: 0.95rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+#vhDevMenu .vh-dev-back {
+  width: auto !important;
+  padding: 6px 14px !important;
+  font-size: 0.8rem !important;
+  background: rgba(255,255,255,0.12) !important;
+  border: 1px solid rgba(255,255,255,0.28) !important;
+  color: #fff !important;
+  border-radius: 6px !important;
+}
+#vhDevMenu .vh-dev-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(30, 41, 59, 0.92);
+  border: 1px solid rgba(255,255,255,0.2);
+  color: #f8fafc;
+  font-weight: 800;
+  font-size: 0.88rem;
+  padding: 10px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#vhDevMenu .vh-dev-toggle.open {
+  border-color: #f5b014;
+  color: #fde68a;
+}
+#vhDevMenu .vh-dev-panel {
+  width: 100%;
+  display: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255,255,255,0.1);
+}
+#vhDevMenu .vh-dev-panel.open {
+  display: grid;
+}
+#vhDevMenu .vh-dev-subhdr {
+  grid-column: 1 / -1;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  font-weight: 800;
+  margin-top: 2px;
+  text-align: right;
+}
+#vhDevMenu .vh-dev-panel button {
+  width: 100%;
+  margin: 0;
+  padding: 8px 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.95);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #e2e8f0;
+  cursor: pointer;
+  line-height: 1.25;
+}
+#vhDevMenu .vh-dev-panel button.vh-armor-btn {
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+}
+#vhDevMenu .vh-dev-panel button.vh-money-btn {
+  border-color: rgba(250, 204, 21, 0.5);
+  color: #fef08a;
+}
+#vhDevBtn {
+  border-color: rgba(245, 176, 20, 0.6) !important;
+  color: #fde68a !important;
+}
+
+.ctx-btn.show { display: inline-flex !important; }
+#ctxCar.show { display: flex !important; }
+#btnShootRight.show, #btnShootLeft.show, #btnVehFire.show,
+#btnDrift.show, #btnExitCar.show, #btnNitro.show, #btnHorn.show, #btnRadio.show,
+#btnHeliUp.show, #btnHeliDown.show { display: flex !important; }
+
+/* === ERGONOMIC MOBILE SIZE & LAYOUT UPGRADE === */
+/* Make ALL on-foot combat & stance buttons bigger and grouped cleanly */
+#btnShootRight {
+  width: 86px !important;
+  height: 86px !important;
+  right: 22px !important;
+  bottom: 84px !important;
+}
+#btnShootRight svg { width: 42px !important; height: 42px !important; }
+
+#btnShootLeft {
+  width: 74px !important;
+  height: 74px !important;
+  left: 112px !important;
+  bottom: 132px !important;
+}
+#btnShootLeft svg { width: 36px !important; height: 36px !important; }
+
+/* Group Jump right next to Crouch & Prone in a clean cluster on the right */
+#stanceControls {
+  right: 24px !important;
+  bottom: 186px !important;
+  gap: 10px !important;
+}
+#btnCrouch, #btnProne {
+  width: 58px !important;
+  height: 58px !important;
+}
+#btnCrouch svg, #btnProne svg { width: 30px !important; height: 30px !important; }
+
+#btnJump {
+  width: 58px !important;
+  height: 58px !important;
+  right: 168px !important;
+  bottom: 186px !important;
+}
+#btnJump svg { width: 30px !important; height: 30px !important; }
+
+#btnAim {
+  width: 62px !important;
+  height: 62px !important;
+  right: 124px !important;
+  bottom: 96px !important;
+}
+#btnAim svg { width: 32px !important; height: 32px !important; }
+
+#btnReload {
+  width: 56px !important;
+  height: 56px !important;
+  right: 198px !important;
+  bottom: 100px !important;
+}
+#btnReload svg { width: 28px !important; height: 28px !important; }
+
+#btnPunch {
+  width: 56px !important;
+  height: 56px !important;
+}
+#btnPunch svg { width: 28px !important; height: 28px !important; }
+
+/* Vehicle & Tank controls: BIG ergonomic buttons, organized LEFT (Nitro/Horn/Radio) vs RIGHT (Fire/Exit/Handbrake) */
+#btnVehFire {
+  width: 84px !important;
+  height: 84px !important;
+  right: 118px !important;
+  bottom: 72px !important;
+}
+#btnVehFire svg { width: 42px !important; height: 42px !important; }
+
+#btnDrift {
+  width: 82px !important;
+  height: 82px !important;
+  right: 20px !important;
+  bottom: 58px !important;
+}
+#btnDrift svg { width: 46px !important; height: 46px !important; }
+
+#btnExitCar {
+  width: 62px !important;
+  height: 62px !important;
+  right: 24px !important;
+  bottom: 152px !important;
+}
+#btnExitCar svg { width: 29px !important; height: 29px !important; }
+
+#btnNitro {
+  width: 68px !important;
+  height: 68px !important;
+  left: 148px !important;
+  bottom: 62px !important;
+}
+#btnNitro svg { width: 34px !important; height: 34px !important; }
+
+#btnHorn {
+  width: 56px !important;
+  height: 56px !important;
+  left: 154px !important;
+  bottom: 140px !important;
+}
+#btnHorn svg { width: 27px !important; height: 27px !important; }
+
+#btnRadio {
+  left: 14px !important;
+  right: auto !important;
+  bottom: auto !important;
+  top: 230px !important;
+  min-width: 82px !important;
+  height: 36px !important;
+}
+
+#btnHeliUp { width: 62px !important; height: 62px !important; right: 24px !important; bottom: 132px !important; }
+#btnHeliDown { width: 62px !important; height: 62px !important; right: 24px !important; bottom: 58px !important; }
+
+/* Landscape phone refinements so nothing overlaps */
+@media (orientation: landscape) and (max-height: 560px) {
+  #btnShootRight { width: 82px !important; height: 82px !important; right: 22px !important; bottom: 52px !important; }
+  #btnShootLeft { width: 72px !important; height: 72px !important; left: 138px !important; bottom: 112px !important; }
+  #stanceControls { right: 20px !important; bottom: 148px !important; gap: 8px !important; }
+  #btnCrouch, #btnProne, #btnJump, #btnPunch { width: 54px !important; height: 54px !important; }
+  #btnJump { right: 150px !important; bottom: 148px !important; }
+  #btnAim { width: 58px !important; height: 58px !important; right: 120px !important; bottom: 64px !important; }
+  #btnReload { width: 52px !important; height: 52px !important; right: 192px !important; bottom: 68px !important; }
+  #btnVehFire { width: 80px !important; height: 80px !important; right: 116px !important; bottom: 50px !important; }
+  #btnDrift { width: 78px !important; height: 78px !important; right: 20px !important; bottom: 44px !important; }
+  #btnExitCar { width: 58px !important; height: 58px !important; right: 24px !important; bottom: 134px !important; }
+  #btnNitro { width: 66px !important; height: 66px !important; left: 146px !important; bottom: 48px !important; }
+  #btnHorn { width: 54px !important; height: 54px !important; left: 152px !important; bottom: 124px !important; }
+  #btnRadio { left: 14px !important; right: auto !important; bottom: auto !important; top: auto !important; bottom: 186px !important; }
+}
+/* === END ERGONOMIC MOBILE SIZE & LAYOUT UPGRADE === */
+
+/* === END AUTHENTIC PUBG MOBILE CUSTOM-SVG HUD === */
+
+
+/* === SEPARATE PORTRAIT & LANDSCAPE LAYOUTS + NO TOP-RIGHT OVERLAPS === */
+/* Move FPP/TPP camera toggle to the very bottom-right corner everywhere */
+#btnCamTop {
+  position: fixed !important;
+  right: 12px !important;
+  bottom: 10px !important;
+  top: auto !important;
+  left: auto !important;
+  width: 44px !important;
+  height: 44px !important;
+  z-index: 60 !important;
+  border-radius: 50% !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  background: rgba(16, 20, 26, 0.72) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.55) !important;
+  color: #f8fafc !important;
+}
+
+/* Move Settings Gear cleanly to the top-left bar (far from Canvas X button!) */
+#vhGear {
+  position: fixed !important;
+  left: 12px !important;
+  top: 10px !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 36px !important;
+  height: 36px !important;
+  z-index: 60 !important;
+}
+#topLeft { padding-left: 44px !important; }
+
+/* Give top-right icon buttons clean spacing so nothing collides with Canvas X button */
+/* #topRightIcons removed; replaced by #topRightHud */
+
+/* ---- PORTRAIT LAYOUT (narrow vertical screen — ZERO overlap!) ---- */
+@media (orientation: portrait) {
+  #btnShootLeft {
+    left: 18px !important;
+    bottom: 196px !important;
+    width: 64px !important;
+    height: 64px !important;
+  }
+  #btnShootLeft svg { width: 32px !important; height: 32px !important; }
+
+  #btnShootRight {
+    right: 16px !important;
+    bottom: 92px !important;
+    width: 78px !important;
+    height: 78px !important;
+  }
+  #btnShootRight svg { width: 38px !important; height: 38px !important; }
+
+  #btnAim {
+    right: 106px !important;
+    bottom: 100px !important;
+    width: 54px !important;
+    height: 54px !important;
+  }
+  #btnAim svg { width: 26px !important; height: 26px !important; }
+
+  #btnReload {
+    right: 170px !important;
+    bottom: 103px !important;
+    width: 48px !important;
+    height: 48px !important;
+  }
+  #btnReload svg { width: 24px !important; height: 24px !important; }
+
+  #stanceControls {
+    right: 16px !important;
+    bottom: 182px !important;
+    gap: 8px !important;
+    flex-direction: row !important;
+  }
+  #btnCrouch, #btnProne, #btnPunch {
+    width: 48px !important;
+    height: 48px !important;
+  }
+  #btnCrouch svg, #btnProne svg, #btnPunch svg { width: 24px !important; height: 24px !important; }
+
+  #btnJump {
+    right: 136px !important;
+    bottom: 182px !important;
+    width: 48px !important;
+    height: 48px !important;
+  }
+  #btnJump svg { width: 26px !important; height: 26px !important; }
+
+  /* Vehicle controls in portrait */
+  #btnDrift { width: 72px !important; height: 72px !important; right: 16px !important; bottom: 86px !important; }
+  #btnExitCar { width: 52px !important; height: 52px !important; right: 20px !important; bottom: 168px !important; }
+  #btnVehFire { width: 74px !important; height: 74px !important; right: 100px !important; bottom: 86px !important; }
+  #btnNitro { width: 58px !important; height: 58px !important; left: auto !important; right: 108px !important; bottom: 168px !important; }
+  #btnHorn { width: 50px !important; height: 50px !important; left: auto !important; right: 178px !important; bottom: 172px !important; }
+  #btnRadio { left: 16px !important; top: auto !important; bottom: 266px !important; }
+}
+
+/* ---- LANDSCAPE LAYOUT (wide horizontal screen — PUBG Mobile ergonomics!) ---- */
+@media (orientation: landscape) {
+  #btnShootLeft {
+    left: 152px !important;
+    bottom: 112px !important;
+    width: 72px !important;
+    height: 72px !important;
+  }
+  #btnShootRight {
+    right: 26px !important;
+    bottom: 66px !important;
+    width: 84px !important;
+    height: 84px !important;
+  }
+  #btnAim {
+    right: 126px !important;
+    bottom: 76px !important;
+    width: 60px !important;
+    height: 60px !important;
+  }
+  #btnReload {
+    right: 129px !important;
+    bottom: 10px !important;
+    width: 54px !important;
+    height: 54px !important;
+  }
+  #stanceControls {
+    right: 24px !important;
+    bottom: 164px !important;
+    gap: 10px !important;
+  }
+  #btnCrouch, #btnProne, #btnPunch {
+    width: 56px !important;
+    height: 56px !important;
+  }
+  #btnJump {
+    right: 164px !important;
+    bottom: 164px !important;
+    width: 56px !important;
+    height: 56px !important;
+  }
+
+  /* Vehicle controls in landscape: LEFT = Nitro/Horn/Radio, RIGHT = Fire/Handbrake/Exit */
+  #btnDrift { width: 78px !important; height: 78px !important; right: 24px !important; bottom: 64px !important; }
+  #btnExitCar { width: 58px !important; height: 58px !important; right: 28px !important; bottom: 152px !important; }
+  #btnVehFire { width: 82px !important; height: 82px !important; right: 120px !important; bottom: 64px !important; }
+  #btnNitro { width: 66px !important; height: 66px !important; left: auto !important; right: 214px !important; bottom: 68px !important; }
+  #btnHorn { width: 54px !important; height: 54px !important; left: auto !important; right: 220px !important; bottom: 144px !important; }
+  #btnRadio { left: 14px !important; top: auto !important; bottom: 196px !important; }
+}
+/* === END SEPARATE PORTRAIT & LANDSCAPE LAYOUTS === */
+
+
+/* Multi-touch instant response for action buttons */
+#btnJump, #btnCrouch, #btnProne, #btnAim, #btnReload, #btnExitCar, #btnHorn, #btnRadio, #btnCamTop { touch-action: none !important; -webkit-tap-highlight-color: transparent; }
+
+/* === VIDEO-AUDIT FIXES: HUD clearance, duplicate reload, landscape modals, radio === */
+.vh-ctx-btn[data-ctx="reload"] { display: none !important; }
+
+/* Clear Canvas X button (top-right) using the ACTUAL container selector #topRightHud */
+#topRightHud {
+  right: 60px !important;
+  top: 8px !important;
+}
+#topRightHud .mini-icons {
+  gap: 5px !important;
+}
+#btnUaiDebug {
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.5px;
+  color: #e2e8f0;
+  width: auto !important;
+  min-width: 30px;
+  padding: 0 6px !important;
+}
+#btnUaiDebug.on {
+  background: rgba(14, 165, 233, 0.35) !important;
+  border-color: #38bdf8 !important;
+  color: #7dd3fc !important;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+}
+#uaiDebugCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 18;
+  display: none;
+}
+
+/* Clear Settings Gear (#vhGear) from #wantedStars and money */
+#vhGear {
+  left: 10px !important;
+  top: 10px !important;
+  width: 36px !important;
+  height: 36px !important;
+}
+#topLeft {
+  padding-left: 0 !important;
+  left: 54px !important;
+}
+
+/* Place #btnRadio in clean open space (never overlapping HP/Armor/Level or Joystick) */
+@media (orientation: landscape) {
+  #btnRadio {
+    left: 162px !important;
+    right: auto !important;
+    top: auto !important;
+    bottom: 14px !important;
+  }
+}
+@media (orientation: portrait) {
+  #btnRadio {
+    left: 14px !important;
+    right: auto !important;
+    top: auto !important;
+    bottom: 196px !important;
+  }
+}
+
+/* Landscape-compact Ammu-Nation (#wallShopBar) and Mod Shop / NPC Modals */
+@media (orientation: landscape) and (max-height: 540px) {
+  #wallShopBar {
+    width: min(620px, 86vw) !important;
+    max-height: 82vh !important;
+    overflow-y: auto !important;
+    padding: 8px 12px !important;
+    bottom: 8px !important;
+    border-radius: 12px !important;
+  }
+  .ws-head { margin-bottom: 4px !important; }
+  .ws-title { font-size: 0.94rem !important; }
+  #wsMsg { padding: 4px 8px !important; margin-bottom: 6px !important; font-size: 0.72rem !important; }
+  .ws-stats { margin-bottom: 6px !important; gap: 6px !important; font-size: 0.68rem !important; }
+  .ws-btn { padding: 6px 8px !important; font-size: 0.74rem !important; }
+
+  .modal-backdrop {
+    padding: 6px 12px !important;
+    align-items: center !important;
+  }
+  .modal-card {
+    width: min(620px, 88vw) !important;
+    max-height: 92vh !important;
+    padding: 0 12px 10px 12px !important;
+    border-radius: 12px !important;
+    overflow-y: auto !important;
+  }
+  .modal-head {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 5 !important;
+    background: #0f172a !important;
+    padding: 8px 0 !important;
+    margin-bottom: 8px !important;
+  }
+  .modal-title { font-size: 0.98rem !important; }
+  .close-btn { padding: 4px 10px !important; font-size: 0.76rem !important; }
+  .wp-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 6px !important; }
+  .wp-card { padding: 7px 9px !important; gap: 4px !important; }
+}
+/* Visual cooldown style for vehicle fire button (tank cannon reload) */
+#btnVehFire.reloading {
+  opacity: 0.45 !important;
+  filter: grayscale(0.6) !important;
+}
+
+
+/* Move #contextStack (DRIVE / GARAGE / SHOP / OPEN / TALK / USE / LIFT) to center screen */
+#contextStack {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  transform: translateX(-50%) !important;
+  flex-direction: row !important;
+  justify-content: center !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  max-width: 82vw !important;
+  z-index: 45 !important;
+  pointer-events: auto !important;
+}
+#contextStack .ctx-btn {
+  touch-action: none !important;
+}
+@media (orientation: landscape) {
+  #contextStack {
+    bottom: 108px !important;
+  }
+}
+@media (orientation: portrait) {
+  #contextStack {
+    bottom: 248px !important;
+  }
+}
+
+
+  /* Custom HUD / Button Layout Editor */
+  body.vh-hud-editing .vh-editable-btn {
+    outline: 2px dashed rgba(251, 191, 36, 0.85) !important;
+    outline-offset: 2px !important;
+    opacity: 0.92 !important;
+    pointer-events: auto !important;
+    display: flex !important;
+    visibility: visible !important;
+    cursor: move !important;
+    touch-action: none !important;
+    z-index: 9990 !important;
+  }
+  body.vh-hud-editing .vh-editable-btn.vh-hud-selected {
+    outline: 3px solid #f59e0b !important;
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.85) !important;
+    z-index: 9995 !important;
+  }
+  #vhHudBar {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 10000; display: none; flex-direction: column; align-items: center; gap: 6px;
+    background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(251, 191, 36, 0.65);
+    border-radius: 14px; padding: 8px 12px; color: #f8fafc; direction: ltr;
+    font-family: system-ui, sans-serif; box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+    min-width: 260px; max-width: calc(100vw - 20px);
+    backdrop-filter: blur(10px);
+  }
+  body.vh-hud-editing #vhHudBar { display: flex; }
+  #vhHudBar .vh-hb-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; width: 100%; }
+  #vhHudBar .vh-hb-title {
+    font-size: 12.5px; font-weight: 800; color: #fbbf24;
+    cursor: move; touch-action: none; padding: 3px 8px;
+    border-radius: 8px; background: rgba(251, 191, 36, 0.12);
+    width: 100%; text-align: center;
+  }
+  @media (orientation: landscape) and (max-height: 600px) {
+    #vhGear {
+      top: 148px !important;
+      left: 16px !important;
+      right: auto !important;
+    }
+  }
+  #vhHudBar label { font-size: 11.5px; display: flex; align-items: center; gap: 6px; color: #e2e8f0; }
+  #vhHudBar input[type=range] { width: 120px; accent-color: #f59e0b; }
+  #vhHudBar button {
+    border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08);
+    color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+  }
+  #vhHudBar button.vh-hb-save { background: #16a34a; border-color: #4ade80; }
+  #vhHudBar button.vh-hb-reset { background: rgba(239,68,68,0.28); border-color: #ef4444; }
+
+  /* Hide the mission box per user request */
+  #missionBox { display: none !important; }
+
+  /* Exact Portrait (Vertical) Top HUD Layout matching reference 21920.jpg */
+  @media (orientation: portrait) {
+    #vhGear {
+      top: 10px !important;
+      left: 8px !important;
+      right: auto !important;
+      width: 38px !important;
+      height: 38px !important;
+    }
+    #topLeftHud {
+      top: 10px !important;
+      left: 52px !important;
+      right: auto !important;
+      gap: 6px !important;
+      align-items: flex-start !important;
+    }
+    #topLeftHud .cash-row {
+      display: flex !important;
+      align-items: center !important;
+      gap: 5px !important;
+      flex-direction: row-reverse !important;
+      height: 38px !important;
+    }
+    #wantedStars {
+      font-size: 13px !important;
+      gap: 1px !important;
+    }
+    #cashText {
+      font-size: 14px !important;
+      padding: 4px 8px !important;
+      border-radius: 8px !important;
+    }
+    #barsWrap {
+      margin-left: -40px !important;
+      width: 148px !important;
+    }
+    #vhLv {
+      margin-left: -40px !important;
+      width: 148px !important;
+    }
+    #topRightHud {
+      top: 10px !important;
+      right: 8px !important;
+      left: auto !important;
+      display: block !important;
+    }
+    #minimap {
+      position: fixed !important;
+      top: 10px !important;
+      right: 8px !important;
+      width: 96px !important;
+      height: 96px !important;
+      border-radius: 10px !important;
+    }
+    #topRightHud .mini-icons {
+      display: block !important;
+    }
+    /* Column 2 (right column, just left of minimap): AI, Shop, Weather, Time */
+    #btnUaiDebug {
+      position: fixed !important;
+      top: 10px !important;
+      right: 112px !important;
+      width: 34px !important;
+      height: 34px !important;
+    }
+    #shopQuickBtn {
+      position: fixed !important;
+      top: 48px !important;
+      right: 112px !important;
+      width: 34px !important;
+      height: 34px !important;
+    }
+    #weatherBtn {
+      position: fixed !important;
+      top: 86px !important;
+      right: 112px !important;
+      width: 34px !important;
+      height: 34px !important;
+    }
+    #timeBtn {
+      position: fixed !important;
+      top: 124px !important;
+      right: 112px !important;
+      width: 34px !important;
+      height: 34px !important;
+    }
+    /* Column 1 (left of Column 2): Fullscreen, Audio */
+    #btnRotateFs {
+      position: fixed !important;
+      top: 10px !important;
+      right: 150px !important;
+      width: 34px !important;
+      height: 34px !important;
+    }
+    #audioBtn {
+      position: fixed !important;
+      top: 48px !important;
+      right: 150px !important;
+      width: 34px !important;
+      height: 34px !important;
+    }
+    /* Mission target button neatly under minimap on far right */
+    #missionBtn {
+      position: fixed !important;
+      top: 114px !important;
+      right: 8px !important;
+      width: 36px !important;
+      height: 36px !important;
+    }
+  }
