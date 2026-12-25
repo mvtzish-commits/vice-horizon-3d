@@ -76,19 +76,24 @@
     SIREN_MAX_DIST: 50,
     drive(spd, drift, braking, sirenOn, t, sirenDist) {
       if(this.muted||!this.ctx)return; const n=this.ctx.currentTime;
+      const _inInterior = !!(
+        (typeof state !== 'undefined' && (state.inWallShop || state.inEspressoShop || state.inCashRegister || state.inShop)) ||
+        (typeof isPlayerInsideCafe === 'function' && isPlayerInsideCafe())
+      );
+      const _extMult = _inInterior ? 0.20 : 1.0;
       if(spd>0.25){
         const gearMod = (spd % 14) / 14;
         const baseFreq = 48 + Math.min(spd,55)*2.35 + gearMod*22;
         this.engOsc.frequency.setTargetAtTime(baseFreq,n,0.05);
         this.engSub.frequency.setTargetAtTime(baseFreq*0.5,n,0.06);
-        this.engGain.gain.setTargetAtTime(Math.min(0.105, 0.055 + spd*0.0011),n,0.08);
+        this.engGain.gain.setTargetAtTime(Math.min(0.105, 0.055 + spd*0.0011) * _extMult,n,0.08);
       } else this.engGain.gain.setTargetAtTime(0,n,0.08);
-      this.screechGain.gain.setTargetAtTime((drift||braking&&spd>7)?0.072:0,n,0.04);
+      this.screechGain.gain.setTargetAtTime(((drift||braking&&spd>7)?0.072:0) * _extMult,n,0.04);
       const maxSirenDist = this.SIREN_MAX_DIST;
       const distVal = (typeof sirenDist === 'number' && Number.isFinite(sirenDist)) ? sirenDist : Infinity;
       if(sirenOn && distVal >= 0 && distVal < maxSirenDist){
         const falloff = 1 - distVal / maxSirenDist;
-        const gainVal = 0.048 * falloff * falloff;
+        const gainVal = 0.048 * falloff * falloff * _extMult;
         this.sirenGain.gain.setTargetAtTime(gainVal, n, 0.08);
       } else {
         this.sirenGain.gain.setTargetAtTime(0, n, 0.12);
@@ -3579,28 +3584,37 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       g.lineWidth = 6;
       g.strokeRect(20, 20, 216, 472);
 
-      // Bright contrast oval badge on the FRONT visible half (unblocked by metal clip)
-      g.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      // High-contrast dark oval badge on the FRONT visible half (unblocked by metal clip)
+      g.fillStyle = 'rgba(0, 0, 0, 0.70)';
       g.beginPath();
-      g.ellipse(128, 376, 98, 76, 0, 0, Math.PI * 2);
+      g.ellipse(128, 372, 108, 86, 0, 0, Math.PI * 2);
       g.fill();
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 6;
+      g.stroke();
 
-      // HUGE crisp denomination number on front half (200, 100, 50, 20)
-      const fSize = numOnly.length >= 3 ? 104 : 132;
-      g.font = `900 ${fSize}px Heebo, Arial, sans-serif`;
+      // HUGE ultra-crisp denomination number on front half ($200, $100, $50, $20)
+      const labelTxt = '$' + numOnly;
+      const fSize = numOnly.length >= 3 ? 96 : 118;
+      g.font = `900 ${fSize}px Arial, Helvetica, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.lineWidth = 10;
-      g.strokeStyle = 'rgba(0, 0, 0, 0.65)';
-      g.strokeText(numOnly, 128, 380);
+      g.lineWidth = 14;
+      g.strokeStyle = '#000000';
+      g.strokeText(labelTxt, 128, 376);
       g.fillStyle = '#ffffff';
-      g.fillText(numOnly, 128, 380);
+      g.fillText(labelTxt, 128, 376);
 
-      // Also repeat cleanly near back half
-      g.font = `900 ${numOnly.length >= 3 ? 72 : 88}px Heebo, Arial, sans-serif`;
-      g.lineWidth = 7;
-      g.strokeText(numOnly, 128, 120);
-      g.fillText(numOnly, 128, 120);
+      // Also repeat clearly with dark backing near back half
+      g.fillStyle = 'rgba(0, 0, 0, 0.62)';
+      g.beginPath();
+      g.ellipse(128, 120, 88, 60, 0, 0, Math.PI * 2);
+      g.fill();
+      g.font = `900 ${numOnly.length >= 3 ? 66 : 80}px Arial, Helvetica, sans-serif`;
+      g.lineWidth = 10;
+      g.strokeText(labelTxt, 128, 122);
+      g.fillStyle = '#ffffff';
+      g.fillText(labelTxt, 128, 122);
 
       const tex = new THREE.CanvasTexture(c);
       tex.anisotropy = 16;
@@ -4020,9 +4034,9 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       keypadPlane.add(greenOkGroup);
 
       const matOkGlow = new THREE.MeshBasicMaterial({
-        color: 0x4ade80, transparent: true, opacity: 0.0, side: THREE.DoubleSide
+        color: 0xef4444, transparent: true, opacity: 0.92, side: THREE.DoubleSide
       });
-      // Outer glowing frame around the green OK key (lights up bright green when Deposit Mode is ON)
+      // Outer glowing RED frame around the deposit/withdraw toggle key (always lit red around the button)
       const okFrameN = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.008, 0.007), matOkGlow);
       okFrameN.position.set(0, 0.004, -0.029);
       const okFrameS = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.008, 0.007), matOkGlow);
@@ -4249,7 +4263,8 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
         drawerBtnHit,
         greenOkBtnHit,
         setDepositModeVisual(active) {
-          matOkGlow.opacity = active ? 0.98 : 0.0;
+          matOkGlow.color.setHex(active ? 0xff2222 : 0xef4444);
+          matOkGlow.opacity = active ? 1.0 : 0.85;
         },
         slotHitTargets,
         toggleDrawer() {
@@ -9014,7 +9029,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
 
   const policeUnits=[];
   const AI={last:null,arrest:0,hp:100,hurtAt:0};
-  const polChaseSpec={name:'Police Cruiser',label:'Police Cruiser',color:0x0f172a,length:4.7,width:2.15,height:1.25,mass:1700,cgY:0.45,maxSpeed:32,accel:20,brake:34,grip:8.4,driftGrip:1.5,turnRate:2.55,rollFactor:0.068,maxHp:260};
+  const polChaseSpec={name:'Police Cruiser',label:'Police Cruiser',color:0x0f172a,length:4.7,width:2.15,height:1.25,mass:1700,cgY:0.45,maxSpeed:27,accel:11,brake:30,grip:8.4,driftGrip:1.5,turnRate:2.55,rollFactor:0.068,maxHp:260};
   for(let i=0;i<2;i++){
     const sp=findPoliceEdgeSpawn();
     const b=createCarMesh(polChaseSpec,true); b.g.position.set(sp.x,0,sp.z);
@@ -9107,9 +9122,10 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
     return id;
   }
   function bxStart(){
-    const id=bxChoose(), p=BX[id], tired=bx.stam<p.cost;
-    bx.cur=p; bx.t=0; bx.done=false; bx.queued=0; bx.stance=state.stance; bx.tired=tired;
-    bx.dur=p.dur*(tired?1.5:1)*(bx.combo>=6?0.88:1);
+    const id=bxChoose(), p=BX[id];
+    if(bx.stam<p.cost || bx.stam<=0){ bx.cur=null; bx.queued=0; return; }
+    bx.cur=p; bx.t=0; bx.done=false; bx.queued=0; bx.stance=state.stance; bx.tired=false;
+    bx.dur=p.dur*(bx.combo>=6?0.88:1);
     bx.stam=Math.max(0,bx.stam-p.cost); bx.combat=3.5;
     const f=bxTarget(p.reach+(p.lunge||0.3)); bx.tgt=f?f.n:null;
     AudioSys.shot('fists',p.dmg>25?0.35:0.2);
@@ -9119,7 +9135,8 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
     if(!bxUsable())return;
     const now=performance.now(), gap=(now-bx.press)/1000; bx.press=now;
     if(gap<1.2){ bx.gaps.push(gap); if(bx.gaps.length>3)bx.gaps.shift(); } else { bx.gaps=[]; bx.step=0; }
-    if(!bx.cur){ bx.perfect=false; bxStart(); return; }
+    if(!bx.cur){ if(bx.stam<5)return; bx.perfect=false; bxStart(); return; }
+    if(bx.stam<5){ bx.queued=0; return; }
     if(bx.queued) bx.stam=Math.max(0,bx.stam-3); // Button mashing drains stamina
     bx.queued=1; bx.perfect=bx.t/bx.dur>bx.cur.at;
   }
@@ -13597,7 +13614,6 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       if (!window._autoSprintLocked && (performance.now() - window._joySprintFullSince) >= 1500) {
         window._autoSprintLocked = true;
         joyZone.classList.add('sprint-locked');
-        if (typeof showToast === 'function') showToast('Sprint lock active! Pull back into the joystick to cancel.');
       }
     } else {
       // Back inside joystick area (or not pulled past the top outside edge) -> stop sprinting / cancel lock
@@ -15135,7 +15151,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
         }
         const dm=wp.damage*1.1; hitCar.hp-=dm; emitSmoke(hitPt.x,hitPt.y,hitPt.z,0xf59e0b);
         if(hitCar.isTraffic) alertTrafficOnShot(hitCar, 'hit', state.x, state.z, 14.0);
-        showTargetInfo(`${hitCar.spec.name} • ${Math.max(0,Math.round(hitCar.hp))} HP`);
+        // Vehicle HP hidden from HUD
         if(hitCar.isPolice)addWanted(1);
         if(hitCar.hp<=0){explodeVehicle(hitCar);anyKill=true;}
         vhHit(dm,false,hitCar.hp<=0);
@@ -15473,6 +15489,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
     }
   }
   function _startCafeApprenticeship(){
+    if (state.wanted > 0) { showToast('Cannot start a shift while wanted by police!'); closeModals(); return; }
     state.cafeJob.shiftStartLevel = state.cafeJob.cafeLevel || 0;
     state.cafeJob.shiftStartEmpathy = (state.playerTraits && state.playerTraits.empathy) || 5;
     state.cafeJob.stage = 'training';
@@ -16017,6 +16034,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
   }
   function openCafeWorkerChat(){
     if (!cafeWorker || cafeWorker.dead) return;
+    if (state.wanted > 0) { showToast('Cannot talk to the cafe worker while wanted by police!'); return; }
     activeNpc = null;
     if (document.pointerLockElement) document.exitPointerLock();
     hideTargetInfo();
@@ -16313,7 +16331,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       cMod.classList.add('show');
     }
     const npc=npcs.find(n=>!n.dead&&Math.hypot(n.x-state.x,n.z-state.z)<3.6);
-    if(npc || isNearCafeWorker() || isNearBrinksCollector()){cNpc.textContent='TALK';cNpc.classList.add('show');}
+    if((npc || (isNearCafeWorker() && !(state.wanted > 0)) || isNearBrinksCollector())){cNpc.textContent='TALK';cNpc.classList.add('show');}
     const _nearCust = canPlayerSellAtCafe() ? isNearCafeCustomer() : null;
     if(_nearCust && !activeHandover){
       const _heldForSale = getHeldCafeItem();
@@ -17589,7 +17607,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
                 npcs.forEach(n=>{ if(!n.dead&&Math.hypot(n.x-hpDb.x,n.z-hpDb.z)<20){n.state='FLEE';n.fleeTimer=8;} });
                 vehicles.forEach(tv=>{ if(tv.isTraffic&&!tv.dead&&(Math.hypot(tv.x-hpDb.x,tv.z-hpDb.z)<30||Math.hypot(tv.x-winPos.x,tv.z-winPos.z)<26)){alertTrafficOnShot(tv,'near',winPos.x,winPos.z,8.0);} });
                 if(hChop){ damageChopper(dbDmg); flashHit(); AudioSys.hit(); showTargetInfo(`Police Chopper • ${Math.max(0,Math.round(chopper.hp))} HP`); }
-                else if(hCar){ if(hCar.vehType!=='tank'){ hCar.hp-=dbDmg; if(hCar.isTraffic) alertTrafficOnShot(hCar,'hit',state.x,state.z,14.0); flashHit(); AudioSys.hit(); if(hCar.isPolice)addWanted(1); showTargetInfo(`${hCar.spec.name} • ${Math.max(0,Math.round(hCar.hp))} HP`); if(hCar.hp<=0)explodeVehicle(hCar); } else { showTargetInfo('Armored Tank • Immune to small arms'); } }
+                else if(hCar){ if(hCar.vehType!=='tank'){ hCar.hp-=dbDmg; if(hCar.isTraffic) alertTrafficOnShot(hCar,'hit',state.x,state.z,14.0); flashHit(); AudioSys.hit(); if(hCar.isPolice)addWanted(1); if(hCar.hp<=0)explodeVehicle(hCar); } else { showTargetInfo('Armored Tank • Immune to small arms'); } }
                 else if(hSol){ hSol.hp-=dbDmg; flashHit(); AudioSys.hit(); addWanted(1); if(hSol.hp<=0){hSol.dead=true;hSol.respawnTimer=18;hSol.mesh.rotation.x=Math.PI/2;hSol.mesh.position.y=0.22;state.cash+=200;saveProgress();showToast('Soldier neutralized! +$200');} }
                 else if(hPol){ hPol.hp-=dbDmg; flashHit(); AudioSys.hit(); addWanted(1); if(hPol.hp<=0){hPol.dead=true;hPol.respawnTimer=14;hPol.officer.rotation.x=Math.PI/2;hPol.officer.position.y=0.22;if(window.UtilityAI&&UtilityAI.CrimeSystem)UtilityAI.CrimeSystem.notifyPoliceDeath(hPol.ox,hPol.oz);state.cash+=220;saveProgress();showToast('Officer neutralized! +$220');} }
                 else if(hBar){ hBar.hp-=dbDmg; flashHit(); AudioSys.hit(); addWanted(2,true); if(hBar.hp<=0){hBar.dead=true;hBar.respawnTimer=16;hBar.officer.rotation.x=Math.PI/2;hBar.officer.position.y=0.22;if(window.UtilityAI&&UtilityAI.CrimeSystem)UtilityAI.CrimeSystem.notifyPoliceDeath(hBar.x,hBar.z);state.cash+=240;saveProgress();showToast('Roadblock officer neutralized! +$240');} }
@@ -17761,7 +17779,6 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
                   hCar.hp -= applied; flashHit(); AudioSys.hit();
                   if(hCar.isTraffic) alertTrafficOnShot(hCar,'hit',state.x,state.z,14.0);
                   if(hCar.isPolice) addWanted(1);
-                  showTargetInfo(`${hCar.spec.name} • ${Math.max(0,Math.round(hCar.hp))} HP`);
                   if(hCar.hp<=0) explodeVehicle(hCar);
                   vhHit(applied, false, hCar.hp<=0);
                 }
@@ -17809,7 +17826,6 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
         if (window._joySprinting && !window._autoSprintLocked && window._joySprintFullSince > 0 && (performance.now() - window._joySprintFullSince) >= 1500) {
           window._autoSprintLocked = true;
           if (joyZone) joyZone.classList.add('sprint-locked');
-          if (typeof showToast === 'function') showToast('Sprint lock active! Pull back into the joystick to cancel.');
         }
         if (window._autoSprintLocked) mf = 1;
         const sprinting=keys['ShiftLeft']||keys['ShiftRight']||!!window._joySprinting||!!window._autoSprintLocked;
@@ -18893,9 +18909,33 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
 
     policeUnits.forEach(u=>{
       const c=u.carObj;
-      if(c.dead){c.respawnTimer-=dt;if(c.respawnTimer<=0){c.dead=false;c.hp=c.spec.maxHp;restoreCarVisuals(c);const sp=findPoliceEdgeSpawn();c.x=sp.x;c.z=sp.z;c.vx=c.vz=0;UtilityAI.resetPoliceUnitAi(u);u._driverInside=true;u._tooFarFromCar=false;u.dismounted=false;u.crewCount=rollPoliceCrewCount(state.wanted);u.officer.visible=false;c.mesh.position.set(c.x,0,c.z);}return;}
+      if(c.dead){c.respawnTimer-=dt;if(c.respawnTimer<=0){c.dead=false;c.hp=c.spec.maxHp;c._stolenByPlayer=false;restoreCarVisuals(c);const sp=findPoliceEdgeSpawn();c.x=sp.x;c.z=sp.z;c.vx=c.vz=0;UtilityAI.resetPoliceUnitAi(u);u._driverInside=true;u._tooFarFromCar=false;u.dismounted=false;u.crewCount=rollPoliceCrewCount(state.wanted);u.officer.visible=false;c.mesh.position.set(c.x,0,c.z);}return;}
       if(u.dead){u.respawnTimer-=dt;if(u.respawnTimer<10.5 && u.officer)u.officer.visible=false;if(u.respawnTimer<=0){u.dead=false;u.hp=u.maxHp;UtilityAI.resetPoliceUnitAi(u);u.dismounted=false;u._driverInside=true;u._tooFarFromCar=false;u.crewCount=rollPoliceCrewCount(state.wanted);u.officer.visible=false;u.officer.rotation.x=0;u.officer.position.y=0;}return;}
-      if(state.wanted===0||state.inVehicle===c){u.dismounted=false;u._driverInside=true;u._tooFarFromCar=false;u.officer.visible=false;if(c.redBar)c.redBar.material.color.setHex(0x334155);if(c.blueBar)c.blueBar.material.color.setHex(0x334155);return;}
+      if(state.inVehicle===c){ c._stolenByPlayer=true; u.dismounted=false; u._driverInside=false; u._tooFarFromCar=false; u.officer.visible=false; if(c.redBar)c.redBar.material.color.setHex(0x334155); if(c.blueBar)c.blueBar.material.color.setHex(0x334155); return; }
+      if(c._stolenByPlayer){ u.dismounted=false; u._driverInside=false; u.officer.visible=false; if(c.redBar)c.redBar.material.color.setHex(0x334155); if(c.blueBar)c.blueBar.material.color.setHex(0x334155); return; }
+      if(state.wanted===0){
+        if(c.redBar)c.redBar.material.color.setHex(0x334155);
+        if(c.blueBar)c.blueBar.material.color.setHex(0x334155);
+        if(u.dismounted && !u.dead){
+          // Return dismounted officer back to their cruiser and drive away
+          const rdx=c.x-u.ox, rdz=c.z-u.oz, rd=Math.hypot(rdx,rdz);
+          if(rd>2.6){
+            const rSpd=4.6;
+            const rCol=resolveCol(u.ox+(rdx/rd)*rSpd*dt, u.oz+(rdz/rd)*rSpd*dt, 0.5, 0);
+            u.ox=rCol.x; u.oz=rCol.z;
+            u.officer.visible=true;
+            u.officer.position.set(u.ox, getGroundHeight(u.ox, u.oz, 0), u.oz);
+            u.officer.rotation.y=Math.atan2(-rdx,-rdz);
+            applyWalkRig(u.officer.userData, totT*7.0, 0.85, totT);
+          } else {
+            u.dismounted=false; u._driverInside=true; u._tooFarFromCar=false; u.officer.visible=false;
+            _setCarDoorTarget(c, -1, 0);
+          }
+        } else {
+          u.dismounted=false; u._driverInside=true; u._tooFarFromCar=false; u.officer.visible=false;
+        }
+        return;
+      }
       if(!c.dead){const flash=Math.sin(totT*18)>0; if(c.redBar)c.redBar.material.color.setHex(flash?0xff1111:0x330000); if(c.blueBar)c.blueBar.material.color.setHex(!flash?0x2288ff:0x001133);}
       const dx=state.x-c.x,dz=state.z-c.z,dist=Math.hypot(dx,dz);
       // Living police update ONLY their own personal vision state (and broadcast via PoliceRadioSystem!)
@@ -18911,6 +18951,23 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       const dismountDist = u.dismounted ? 120 : 14.5;
       const officerCarDist = Math.hypot((u.ox || c.x) - c.x, (u.oz || c.z) - c.z);
       if (u.dismounted && officerCarDist > 25) u._tooFarFromCar = true;
+      // If wanted chase moves far away while officer is on foot, officer runs back to cruiser to resume driving!
+      if (u.dismounted && dist > 38 && playerVeh) {
+        const rdx=c.x-u.ox, rdz=c.z-u.oz, rd=Math.hypot(rdx,rdz);
+        if (rd > 2.6) {
+          const rSpd=5.2;
+          const rCol=resolveCol(u.ox+(rdx/rd)*rSpd*dt, u.oz+(rdz/rd)*rSpd*dt, 0.5, 0);
+          u.ox=rCol.x; u.oz=rCol.z;
+          u.officer.visible=true;
+          u.officer.position.set(u.ox, getGroundHeight(u.ox, u.oz, 0), u.oz);
+          u.officer.rotation.y=Math.atan2(-rdx,-rdz);
+          applyWalkRig(u.officer.userData, totT*7.5, 0.9, totT);
+          return;
+        } else {
+          u.dismounted=false; u._driverInside=true; u._tooFarFromCar=false; u.officer.visible=false;
+          _setCarDoorTarget(c, -1, 0);
+        }
+      }
 
       // No ghost cars: once officer dismounts (_driverInside = false), car stays parked & officer stays on foot!
       if((!playerVeh && (dist < dismountDist || u.dismounted)) || u._tooFarFromCar || u._driverInside === false){
@@ -19088,7 +19145,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       c.yaw += diff * Math.min(1, dt * turnRate);
 
       // Speed control: stop/brake smoothly instead of orbiting!
-      const maxChaseSpd = Math.min(26, 13 + state.wanted * 2.8);
+      const maxChaseSpd = Math.min(24, 11 + state.wanted * 2.3);
       let targetSpd = maxChaseSpd;
       if(!playerVeh){
         targetSpd = (dist < 22) ? Math.max(4.5, (dist - 10) * 1.4) : Math.min(21, maxChaseSpd);
@@ -19103,7 +19160,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
         targetSpd = maxChaseSpd * 0.58;
       }
 
-      const accelLerp = (targetSpd < Math.hypot(c.vx, c.vz)) ? 5.2 : 1.45;
+      const accelLerp = (targetSpd < Math.hypot(c.vx, c.vz)) ? 4.8 : 0.78;
       c.vx += (-Math.sin(c.yaw) * targetSpd - c.vx) * Math.min(1, dt * accelLerp);
       c.vz += (-Math.cos(c.yaw) * targetSpd - c.vz) * Math.min(1, dt * accelLerp);
       if(c.blMat && c.blMat.color) c.blMat.color.setHex(targetSpd < 4 ? 0xff1e1e : 0x7f1d1d);
@@ -19467,9 +19524,24 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
         }
         const walkCafeTo = (tgt, spd) => {
           const dx = tgt.x - n.x, dz = tgt.z - n.z, d = Math.hypot(dx, dz);
-          if (d < 0.65) return true;
+          if (d < 0.65) { n._cafeStuckT = 0; return true; }
+          const prevX = n.x, prevZ = n.z;
           const col = resolveColAndVehicles(n.x + (dx / d) * spd * dt, n.z + (dz / d) * spd * dt, 0.40, n.y || 0);
           n.x = col.x; n.z = col.z;
+          const moved = Math.hypot(n.x - prevX, n.z - prevZ);
+          if (moved < 0.015) {
+            n._cafeStuckT = (n._cafeStuckT || 0) + dt;
+            if (n._cafeStuckT > 2.2) {
+              n._cafeStuckT = 0;
+              // Gently nudge toward target waypoint so NPCs never stay jammed in doorway/counter
+              n.x = n.x + (dx / d) * Math.min(d, 0.75);
+              n.z = n.z + (dz / d) * Math.min(d, 0.75);
+              n.mesh.position.set(n.x, n.y || 0, n.z);
+              return true;
+            }
+          } else {
+            n._cafeStuckT = 0;
+          }
           n.mesh.position.set(n.x, n.y || 0, n.z);
           n.mesh.rotation.y = Math.atan2(-dx, -dz);
           n.phase += dt * spd * 2.1;
@@ -19531,7 +19603,15 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
             n._cafeWpIdx = 0;
           }
         } else if (n._cafeStep === 5) {
-          // Follow exact exit waypoints back out through the front door
+          // Follow exact exit waypoints back out through the front door (with hard anti-stuck timeout)
+          n._cafeExitTimer = (n._cafeExitTimer || 0) + dt;
+          if (n._cafeExitTimer > 12) {
+            const outDoor = getCafeWorldPos(1.5, 0, 7.6);
+            n.x = outDoor.x; n.z = outDoor.z; n.mesh.position.set(n.x, n.y || 0, n.z);
+            n._cafeExitTimer = 0; n._cafeStep = 0; n.state = 'PATROL';
+            if ((n._cafeCd || 0) <= 0) n._cafeCd = 20;
+            return;
+          }
           const wp = n._cafePath && n._cafePath[n._cafeWpIdx];
           if (!wp) {
             n.state = 'PATROL';

@@ -76,19 +76,24 @@
     SIREN_MAX_DIST: 50,
     drive(spd, drift, braking, sirenOn, t, sirenDist) {
       if(this.muted||!this.ctx)return; const n=this.ctx.currentTime;
+      const _inInterior = !!(
+        (typeof state !== 'undefined' && (state.inWallShop || state.inEspressoShop || state.inCashRegister || state.inShop)) ||
+        (typeof isPlayerInsideCafe === 'function' && isPlayerInsideCafe())
+      );
+      const _extMult = _inInterior ? 0.20 : 1.0;
       if(spd>0.25){
         const gearMod = (spd % 14) / 14;
         const baseFreq = 48 + Math.min(spd,55)*2.35 + gearMod*22;
         this.engOsc.frequency.setTargetAtTime(baseFreq,n,0.05);
         this.engSub.frequency.setTargetAtTime(baseFreq*0.5,n,0.06);
-        this.engGain.gain.setTargetAtTime(Math.min(0.105, 0.055 + spd*0.0011),n,0.08);
+        this.engGain.gain.setTargetAtTime(Math.min(0.105, 0.055 + spd*0.0011) * _extMult,n,0.08);
       } else this.engGain.gain.setTargetAtTime(0,n,0.08);
-      this.screechGain.gain.setTargetAtTime((drift||braking&&spd>7)?0.072:0,n,0.04);
+      this.screechGain.gain.setTargetAtTime(((drift||braking&&spd>7)?0.072:0) * _extMult,n,0.04);
       const maxSirenDist = this.SIREN_MAX_DIST;
       const distVal = (typeof sirenDist === 'number' && Number.isFinite(sirenDist)) ? sirenDist : Infinity;
       if(sirenOn && distVal >= 0 && distVal < maxSirenDist){
         const falloff = 1 - distVal / maxSirenDist;
-        const gainVal = 0.048 * falloff * falloff;
+        const gainVal = 0.048 * falloff * falloff * _extMult;
         this.sirenGain.gain.setTargetAtTime(gainVal, n, 0.08);
       } else {
         this.sirenGain.gain.setTargetAtTime(0, n, 0.12);

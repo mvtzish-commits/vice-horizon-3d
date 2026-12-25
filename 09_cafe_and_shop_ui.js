@@ -1445,7 +1445,7 @@
         }
         const dm=wp.damage*1.1; hitCar.hp-=dm; emitSmoke(hitPt.x,hitPt.y,hitPt.z,0xf59e0b);
         if(hitCar.isTraffic) alertTrafficOnShot(hitCar, 'hit', state.x, state.z, 14.0);
-        showTargetInfo(`${hitCar.spec.name} • ${Math.max(0,Math.round(hitCar.hp))} HP`);
+        // Vehicle HP hidden from HUD
         if(hitCar.isPolice)addWanted(1);
         if(hitCar.hp<=0){explodeVehicle(hitCar);anyKill=true;}
         vhHit(dm,false,hitCar.hp<=0);
@@ -1783,6 +1783,7 @@
     }
   }
   function _startCafeApprenticeship(){
+    if (state.wanted > 0) { showToast('Cannot start a shift while wanted by police!'); closeModals(); return; }
     state.cafeJob.shiftStartLevel = state.cafeJob.cafeLevel || 0;
     state.cafeJob.shiftStartEmpathy = (state.playerTraits && state.playerTraits.empathy) || 5;
     state.cafeJob.stage = 'training';
@@ -2327,6 +2328,7 @@
   }
   function openCafeWorkerChat(){
     if (!cafeWorker || cafeWorker.dead) return;
+    if (state.wanted > 0) { showToast('Cannot talk to the cafe worker while wanted by police!'); return; }
     activeNpc = null;
     if (document.pointerLockElement) document.exitPointerLock();
     hideTargetInfo();

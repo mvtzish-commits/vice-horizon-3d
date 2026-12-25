@@ -3995,7 +3995,6 @@
       if (!window._autoSprintLocked && (performance.now() - window._joySprintFullSince) >= 1500) {
         window._autoSprintLocked = true;
         joyZone.classList.add('sprint-locked');
-        if (typeof showToast === 'function') showToast('Sprint lock active! Pull back into the joystick to cancel.');
       }
     } else {
       // Back inside joystick area (or not pulled past the top outside edge) -> stop sprinting / cancel lock

@@ -228,7 +228,7 @@
       cMod.classList.add('show');
     }
     const npc=npcs.find(n=>!n.dead&&Math.hypot(n.x-state.x,n.z-state.z)<3.6);
-    if(npc || isNearCafeWorker() || isNearBrinksCollector()){cNpc.textContent='TALK';cNpc.classList.add('show');}
+    if((npc || (isNearCafeWorker() && !(state.wanted > 0)) || isNearBrinksCollector())){cNpc.textContent='TALK';cNpc.classList.add('show');}
     const _nearCust = canPlayerSellAtCafe() ? isNearCafeCustomer() : null;
     if(_nearCust && !activeHandover){
       const _heldForSale = getHeldCafeItem();

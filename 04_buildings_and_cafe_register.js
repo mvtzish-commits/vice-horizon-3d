@@ -475,28 +475,37 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       g.lineWidth = 6;
       g.strokeRect(20, 20, 216, 472);
 
-      // Bright contrast oval badge on the FRONT visible half (unblocked by metal clip)
-      g.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      // High-contrast dark oval badge on the FRONT visible half (unblocked by metal clip)
+      g.fillStyle = 'rgba(0, 0, 0, 0.70)';
       g.beginPath();
-      g.ellipse(128, 376, 98, 76, 0, 0, Math.PI * 2);
+      g.ellipse(128, 372, 108, 86, 0, 0, Math.PI * 2);
       g.fill();
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 6;
+      g.stroke();
 
-      // HUGE crisp denomination number on front half (200, 100, 50, 20)
-      const fSize = numOnly.length >= 3 ? 104 : 132;
-      g.font = `900 ${fSize}px Heebo, Arial, sans-serif`;
+      // HUGE ultra-crisp denomination number on front half ($200, $100, $50, $20)
+      const labelTxt = '$' + numOnly;
+      const fSize = numOnly.length >= 3 ? 96 : 118;
+      g.font = `900 ${fSize}px Arial, Helvetica, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.lineWidth = 10;
-      g.strokeStyle = 'rgba(0, 0, 0, 0.65)';
-      g.strokeText(numOnly, 128, 380);
+      g.lineWidth = 14;
+      g.strokeStyle = '#000000';
+      g.strokeText(labelTxt, 128, 376);
       g.fillStyle = '#ffffff';
-      g.fillText(numOnly, 128, 380);
+      g.fillText(labelTxt, 128, 376);
 
-      // Also repeat cleanly near back half
-      g.font = `900 ${numOnly.length >= 3 ? 72 : 88}px Heebo, Arial, sans-serif`;
-      g.lineWidth = 7;
-      g.strokeText(numOnly, 128, 120);
-      g.fillText(numOnly, 128, 120);
+      // Also repeat clearly with dark backing near back half
+      g.fillStyle = 'rgba(0, 0, 0, 0.62)';
+      g.beginPath();
+      g.ellipse(128, 120, 88, 60, 0, 0, Math.PI * 2);
+      g.fill();
+      g.font = `900 ${numOnly.length >= 3 ? 66 : 80}px Arial, Helvetica, sans-serif`;
+      g.lineWidth = 10;
+      g.strokeText(labelTxt, 128, 122);
+      g.fillStyle = '#ffffff';
+      g.fillText(labelTxt, 128, 122);
 
       const tex = new THREE.CanvasTexture(c);
       tex.anisotropy = 16;
@@ -916,9 +925,9 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       keypadPlane.add(greenOkGroup);
 
       const matOkGlow = new THREE.MeshBasicMaterial({
-        color: 0x4ade80, transparent: true, opacity: 0.0, side: THREE.DoubleSide
+        color: 0xef4444, transparent: true, opacity: 0.92, side: THREE.DoubleSide
       });
-      // Outer glowing frame around the green OK key (lights up bright green when Deposit Mode is ON)
+      // Outer glowing RED frame around the deposit/withdraw toggle key (always lit red around the button)
       const okFrameN = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.008, 0.007), matOkGlow);
       okFrameN.position.set(0, 0.004, -0.029);
       const okFrameS = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.008, 0.007), matOkGlow);
@@ -1145,7 +1154,8 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
         drawerBtnHit,
         greenOkBtnHit,
         setDepositModeVisual(active) {
-          matOkGlow.opacity = active ? 0.98 : 0.0;
+          matOkGlow.color.setHex(active ? 0xff2222 : 0xef4444);
+          matOkGlow.opacity = active ? 1.0 : 0.85;
         },
         slotHitTargets,
         toggleDrawer() {

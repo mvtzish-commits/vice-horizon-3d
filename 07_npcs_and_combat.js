@@ -205,7 +205,7 @@
 
   const policeUnits=[];
   const AI={last:null,arrest:0,hp:100,hurtAt:0};
-  const polChaseSpec={name:'Police Cruiser',label:'Police Cruiser',color:0x0f172a,length:4.7,width:2.15,height:1.25,mass:1700,cgY:0.45,maxSpeed:32,accel:20,brake:34,grip:8.4,driftGrip:1.5,turnRate:2.55,rollFactor:0.068,maxHp:260};
+  const polChaseSpec={name:'Police Cruiser',label:'Police Cruiser',color:0x0f172a,length:4.7,width:2.15,height:1.25,mass:1700,cgY:0.45,maxSpeed:27,accel:11,brake:30,grip:8.4,driftGrip:1.5,turnRate:2.55,rollFactor:0.068,maxHp:260};
   for(let i=0;i<2;i++){
     const sp=findPoliceEdgeSpawn();
     const b=createCarMesh(polChaseSpec,true); b.g.position.set(sp.x,0,sp.z);
@@ -298,9 +298,10 @@
     return id;
   }
   function bxStart(){
-    const id=bxChoose(), p=BX[id], tired=bx.stam<p.cost;
-    bx.cur=p; bx.t=0; bx.done=false; bx.queued=0; bx.stance=state.stance; bx.tired=tired;
-    bx.dur=p.dur*(tired?1.5:1)*(bx.combo>=6?0.88:1);
+    const id=bxChoose(), p=BX[id];
+    if(bx.stam<p.cost || bx.stam<=0){ bx.cur=null; bx.queued=0; return; }
+    bx.cur=p; bx.t=0; bx.done=false; bx.queued=0; bx.stance=state.stance; bx.tired=false;
+    bx.dur=p.dur*(bx.combo>=6?0.88:1);
     bx.stam=Math.max(0,bx.stam-p.cost); bx.combat=3.5;
     const f=bxTarget(p.reach+(p.lunge||0.3)); bx.tgt=f?f.n:null;
     AudioSys.shot('fists',p.dmg>25?0.35:0.2);
@@ -310,7 +311,8 @@
     if(!bxUsable())return;
     const now=performance.now(), gap=(now-bx.press)/1000; bx.press=now;
     if(gap<1.2){ bx.gaps.push(gap); if(bx.gaps.length>3)bx.gaps.shift(); } else { bx.gaps=[]; bx.step=0; }
-    if(!bx.cur){ bx.perfect=false; bxStart(); return; }
+    if(!bx.cur){ if(bx.stam<5)return; bx.perfect=false; bxStart(); return; }
+    if(bx.stam<5){ bx.queued=0; return; }
     if(bx.queued) bx.stam=Math.max(0,bx.stam-3); // Button mashing drains stamina
     bx.queued=1; bx.perfect=bx.t/bx.dur>bx.cur.at;
   }

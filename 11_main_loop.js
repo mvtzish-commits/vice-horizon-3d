@@ -1052,7 +1052,7 @@
                 npcs.forEach(n=>{ if(!n.dead&&Math.hypot(n.x-hpDb.x,n.z-hpDb.z)<20){n.state='FLEE';n.fleeTimer=8;} });
                 vehicles.forEach(tv=>{ if(tv.isTraffic&&!tv.dead&&(Math.hypot(tv.x-hpDb.x,tv.z-hpDb.z)<30||Math.hypot(tv.x-winPos.x,tv.z-winPos.z)<26)){alertTrafficOnShot(tv,'near',winPos.x,winPos.z,8.0);} });
                 if(hChop){ damageChopper(dbDmg); flashHit(); AudioSys.hit(); showTargetInfo(`Police Chopper • ${Math.max(0,Math.round(chopper.hp))} HP`); }
-                else if(hCar){ if(hCar.vehType!=='tank'){ hCar.hp-=dbDmg; if(hCar.isTraffic) alertTrafficOnShot(hCar,'hit',state.x,state.z,14.0); flashHit(); AudioSys.hit(); if(hCar.isPolice)addWanted(1); showTargetInfo(`${hCar.spec.name} • ${Math.max(0,Math.round(hCar.hp))} HP`); if(hCar.hp<=0)explodeVehicle(hCar); } else { showTargetInfo('Armored Tank • Immune to small arms'); } }
+                else if(hCar){ if(hCar.vehType!=='tank'){ hCar.hp-=dbDmg; if(hCar.isTraffic) alertTrafficOnShot(hCar,'hit',state.x,state.z,14.0); flashHit(); AudioSys.hit(); if(hCar.isPolice)addWanted(1); if(hCar.hp<=0)explodeVehicle(hCar); } else { showTargetInfo('Armored Tank • Immune to small arms'); } }
                 else if(hSol){ hSol.hp-=dbDmg; flashHit(); AudioSys.hit(); addWanted(1); if(hSol.hp<=0){hSol.dead=true;hSol.respawnTimer=18;hSol.mesh.rotation.x=Math.PI/2;hSol.mesh.position.y=0.22;state.cash+=200;saveProgress();showToast('Soldier neutralized! +$200');} }
                 else if(hPol){ hPol.hp-=dbDmg; flashHit(); AudioSys.hit(); addWanted(1); if(hPol.hp<=0){hPol.dead=true;hPol.respawnTimer=14;hPol.officer.rotation.x=Math.PI/2;hPol.officer.position.y=0.22;if(window.UtilityAI&&UtilityAI.CrimeSystem)UtilityAI.CrimeSystem.notifyPoliceDeath(hPol.ox,hPol.oz);state.cash+=220;saveProgress();showToast('Officer neutralized! +$220');} }
                 else if(hBar){ hBar.hp-=dbDmg; flashHit(); AudioSys.hit(); addWanted(2,true); if(hBar.hp<=0){hBar.dead=true;hBar.respawnTimer=16;hBar.officer.rotation.x=Math.PI/2;hBar.officer.position.y=0.22;if(window.UtilityAI&&UtilityAI.CrimeSystem)UtilityAI.CrimeSystem.notifyPoliceDeath(hBar.x,hBar.z);state.cash+=240;saveProgress();showToast('Roadblock officer neutralized! +$240');} }
@@ -1224,7 +1224,6 @@
                   hCar.hp -= applied; flashHit(); AudioSys.hit();
                   if(hCar.isTraffic) alertTrafficOnShot(hCar,'hit',state.x,state.z,14.0);
                   if(hCar.isPolice) addWanted(1);
-                  showTargetInfo(`${hCar.spec.name} • ${Math.max(0,Math.round(hCar.hp))} HP`);
                   if(hCar.hp<=0) explodeVehicle(hCar);
                   vhHit(applied, false, hCar.hp<=0);
                 }
@@ -1272,7 +1271,6 @@
         if (window._joySprinting && !window._autoSprintLocked && window._joySprintFullSince > 0 && (performance.now() - window._joySprintFullSince) >= 1500) {
           window._autoSprintLocked = true;
           if (joyZone) joyZone.classList.add('sprint-locked');
-          if (typeof showToast === 'function') showToast('Sprint lock active! Pull back into the joystick to cancel.');
         }
         if (window._autoSprintLocked) mf = 1;
         const sprinting=keys['ShiftLeft']||keys['ShiftRight']||!!window._joySprinting||!!window._autoSprintLocked;
@@ -2356,9 +2354,33 @@
 
     policeUnits.forEach(u=>{
       const c=u.carObj;
-      if(c.dead){c.respawnTimer-=dt;if(c.respawnTimer<=0){c.dead=false;c.hp=c.spec.maxHp;restoreCarVisuals(c);const sp=findPoliceEdgeSpawn();c.x=sp.x;c.z=sp.z;c.vx=c.vz=0;UtilityAI.resetPoliceUnitAi(u);u._driverInside=true;u._tooFarFromCar=false;u.dismounted=false;u.crewCount=rollPoliceCrewCount(state.wanted);u.officer.visible=false;c.mesh.position.set(c.x,0,c.z);}return;}
+      if(c.dead){c.respawnTimer-=dt;if(c.respawnTimer<=0){c.dead=false;c.hp=c.spec.maxHp;c._stolenByPlayer=false;restoreCarVisuals(c);const sp=findPoliceEdgeSpawn();c.x=sp.x;c.z=sp.z;c.vx=c.vz=0;UtilityAI.resetPoliceUnitAi(u);u._driverInside=true;u._tooFarFromCar=false;u.dismounted=false;u.crewCount=rollPoliceCrewCount(state.wanted);u.officer.visible=false;c.mesh.position.set(c.x,0,c.z);}return;}
       if(u.dead){u.respawnTimer-=dt;if(u.respawnTimer<10.5 && u.officer)u.officer.visible=false;if(u.respawnTimer<=0){u.dead=false;u.hp=u.maxHp;UtilityAI.resetPoliceUnitAi(u);u.dismounted=false;u._driverInside=true;u._tooFarFromCar=false;u.crewCount=rollPoliceCrewCount(state.wanted);u.officer.visible=false;u.officer.rotation.x=0;u.officer.position.y=0;}return;}
-      if(state.wanted===0||state.inVehicle===c){u.dismounted=false;u._driverInside=true;u._tooFarFromCar=false;u.officer.visible=false;if(c.redBar)c.redBar.material.color.setHex(0x334155);if(c.blueBar)c.blueBar.material.color.setHex(0x334155);return;}
+      if(state.inVehicle===c){ c._stolenByPlayer=true; u.dismounted=false; u._driverInside=false; u._tooFarFromCar=false; u.officer.visible=false; if(c.redBar)c.redBar.material.color.setHex(0x334155); if(c.blueBar)c.blueBar.material.color.setHex(0x334155); return; }
+      if(c._stolenByPlayer){ u.dismounted=false; u._driverInside=false; u.officer.visible=false; if(c.redBar)c.redBar.material.color.setHex(0x334155); if(c.blueBar)c.blueBar.material.color.setHex(0x334155); return; }
+      if(state.wanted===0){
+        if(c.redBar)c.redBar.material.color.setHex(0x334155);
+        if(c.blueBar)c.blueBar.material.color.setHex(0x334155);
+        if(u.dismounted && !u.dead){
+          // Return dismounted officer back to their cruiser and drive away
+          const rdx=c.x-u.ox, rdz=c.z-u.oz, rd=Math.hypot(rdx,rdz);
+          if(rd>2.6){
+            const rSpd=4.6;
+            const rCol=resolveCol(u.ox+(rdx/rd)*rSpd*dt, u.oz+(rdz/rd)*rSpd*dt, 0.5, 0);
+            u.ox=rCol.x; u.oz=rCol.z;
+            u.officer.visible=true;
+            u.officer.position.set(u.ox, getGroundHeight(u.ox, u.oz, 0), u.oz);
+            u.officer.rotation.y=Math.atan2(-rdx,-rdz);
+            applyWalkRig(u.officer.userData, totT*7.0, 0.85, totT);
+          } else {
+            u.dismounted=false; u._driverInside=true; u._tooFarFromCar=false; u.officer.visible=false;
+            _setCarDoorTarget(c, -1, 0);
+          }
+        } else {
+          u.dismounted=false; u._driverInside=true; u._tooFarFromCar=false; u.officer.visible=false;
+        }
+        return;
+      }
       if(!c.dead){const flash=Math.sin(totT*18)>0; if(c.redBar)c.redBar.material.color.setHex(flash?0xff1111:0x330000); if(c.blueBar)c.blueBar.material.color.setHex(!flash?0x2288ff:0x001133);}
       const dx=state.x-c.x,dz=state.z-c.z,dist=Math.hypot(dx,dz);
       // Living police update ONLY their own personal vision state (and broadcast via PoliceRadioSystem!)
@@ -2374,6 +2396,23 @@
       const dismountDist = u.dismounted ? 120 : 14.5;
       const officerCarDist = Math.hypot((u.ox || c.x) - c.x, (u.oz || c.z) - c.z);
       if (u.dismounted && officerCarDist > 25) u._tooFarFromCar = true;
+      // If wanted chase moves far away while officer is on foot, officer runs back to cruiser to resume driving!
+      if (u.dismounted && dist > 38 && playerVeh) {
+        const rdx=c.x-u.ox, rdz=c.z-u.oz, rd=Math.hypot(rdx,rdz);
+        if (rd > 2.6) {
+          const rSpd=5.2;
+          const rCol=resolveCol(u.ox+(rdx/rd)*rSpd*dt, u.oz+(rdz/rd)*rSpd*dt, 0.5, 0);
+          u.ox=rCol.x; u.oz=rCol.z;
+          u.officer.visible=true;
+          u.officer.position.set(u.ox, getGroundHeight(u.ox, u.oz, 0), u.oz);
+          u.officer.rotation.y=Math.atan2(-rdx,-rdz);
+          applyWalkRig(u.officer.userData, totT*7.5, 0.9, totT);
+          return;
+        } else {
+          u.dismounted=false; u._driverInside=true; u._tooFarFromCar=false; u.officer.visible=false;
+          _setCarDoorTarget(c, -1, 0);
+        }
+      }
 
       // No ghost cars: once officer dismounts (_driverInside = false), car stays parked & officer stays on foot!
       if((!playerVeh && (dist < dismountDist || u.dismounted)) || u._tooFarFromCar || u._driverInside === false){
@@ -2551,7 +2590,7 @@
       c.yaw += diff * Math.min(1, dt * turnRate);
 
       // Speed control: stop/brake smoothly instead of orbiting!
-      const maxChaseSpd = Math.min(26, 13 + state.wanted * 2.8);
+      const maxChaseSpd = Math.min(24, 11 + state.wanted * 2.3);
       let targetSpd = maxChaseSpd;
       if(!playerVeh){
         targetSpd = (dist < 22) ? Math.max(4.5, (dist - 10) * 1.4) : Math.min(21, maxChaseSpd);
@@ -2566,7 +2605,7 @@
         targetSpd = maxChaseSpd * 0.58;
       }
 
-      const accelLerp = (targetSpd < Math.hypot(c.vx, c.vz)) ? 5.2 : 1.45;
+      const accelLerp = (targetSpd < Math.hypot(c.vx, c.vz)) ? 4.8 : 0.78;
       c.vx += (-Math.sin(c.yaw) * targetSpd - c.vx) * Math.min(1, dt * accelLerp);
       c.vz += (-Math.cos(c.yaw) * targetSpd - c.vz) * Math.min(1, dt * accelLerp);
       if(c.blMat && c.blMat.color) c.blMat.color.setHex(targetSpd < 4 ? 0xff1e1e : 0x7f1d1d);
@@ -2930,9 +2969,24 @@
         }
         const walkCafeTo = (tgt, spd) => {
           const dx = tgt.x - n.x, dz = tgt.z - n.z, d = Math.hypot(dx, dz);
-          if (d < 0.65) return true;
+          if (d < 0.65) { n._cafeStuckT = 0; return true; }
+          const prevX = n.x, prevZ = n.z;
           const col = resolveColAndVehicles(n.x + (dx / d) * spd * dt, n.z + (dz / d) * spd * dt, 0.40, n.y || 0);
           n.x = col.x; n.z = col.z;
+          const moved = Math.hypot(n.x - prevX, n.z - prevZ);
+          if (moved < 0.015) {
+            n._cafeStuckT = (n._cafeStuckT || 0) + dt;
+            if (n._cafeStuckT > 2.2) {
+              n._cafeStuckT = 0;
+              // Gently nudge toward target waypoint so NPCs never stay jammed in doorway/counter
+              n.x = n.x + (dx / d) * Math.min(d, 0.75);
+              n.z = n.z + (dz / d) * Math.min(d, 0.75);
+              n.mesh.position.set(n.x, n.y || 0, n.z);
+              return true;
+            }
+          } else {
+            n._cafeStuckT = 0;
+          }
           n.mesh.position.set(n.x, n.y || 0, n.z);
           n.mesh.rotation.y = Math.atan2(-dx, -dz);
           n.phase += dt * spd * 2.1;
@@ -2994,7 +3048,15 @@
             n._cafeWpIdx = 0;
           }
         } else if (n._cafeStep === 5) {
-          // Follow exact exit waypoints back out through the front door
+          // Follow exact exit waypoints back out through the front door (with hard anti-stuck timeout)
+          n._cafeExitTimer = (n._cafeExitTimer || 0) + dt;
+          if (n._cafeExitTimer > 12) {
+            const outDoor = getCafeWorldPos(1.5, 0, 7.6);
+            n.x = outDoor.x; n.z = outDoor.z; n.mesh.position.set(n.x, n.y || 0, n.z);
+            n._cafeExitTimer = 0; n._cafeStep = 0; n.state = 'PATROL';
+            if ((n._cafeCd || 0) <= 0) n._cafeCd = 20;
+            return;
+          }
           const wp = n._cafePath && n._cafePath[n._cafeWpIdx];
           if (!wp) {
             n.state = 'PATROL';
