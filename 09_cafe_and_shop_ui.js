@@ -1172,7 +1172,7 @@
       if(v.dead || v===state.inVehicle)return;
       const t = raySphereDist(origin,dir,v.x,v.y+1.05,v.z,2.3,bestDist);
       if(t!==null && t>=minAimDist && t<bestDist){
-        bestDist=t; foundLabel=`${v.spec.name} • ${Math.max(0,Math.round(v.hp))} HP`;
+        bestDist=t; foundLabel=null;
       }
     });
 
@@ -1272,8 +1272,8 @@
     if (!chopper || !chopper.active || chopper.hp <= 0) return;
     chopper.hp = Math.max(0, chopper.hp - amount);
     if (chopper.mesh) {
-      chopper.mesh.rotation.z += (Math.random() - 0.5) * 0.22;
-      chopper.mesh.rotation.x -= 0.08;
+      chopper._hitTiltZ = Math.max(-0.18, Math.min(0.18, (chopper._hitTiltZ || 0) + (Math.random() - 0.5) * 0.22));
+      chopper._hitTiltX = Math.max(-0.16, Math.min(0.16, (chopper._hitTiltX || 0) - 0.09));
     }
     if (chopper.hp <= 0) {
       chopper.active = false;
@@ -2127,6 +2127,18 @@
         try { cafeCashRegisterRef.addMoney(200); } catch(_){}
       }
     }
+    // Cancel cafe training immediately if player leaves the cafe or gets a wanted star
+    if (state.cafeJob && state.cafeJob.stage === 'training' && (!isPlayerInsideCafe() || state.wanted > 0)) {
+      const _leftCafe = !isPlayerInsideCafe();
+      state.cafeJob.stage = 'idle';
+      state.cafeJob.trainingDone = false;
+      state.cafeJob.workerSentOff = false;
+      w.trainingTimer = 0;
+      w.mode = 'BEHIND_COUNTER';
+      w.canServe = true;
+      if (w.mesh) w.mesh.visible = true;
+      showToast(_leftCafe ? 'Training ended because you left the cafe.' : 'Training ended because the police are after you.');
+    }
     // Theft check: leaving cafe after taking money from register -> 2 wanted stars + WIPE all shift gains & lower empathy/level!
     if (state.cafeJob && !isPlayerInsideCafe()) {
       const stoleCash = !!(state.cafeJob.tookMoneyFromReg || (state.regSessionTaken || 0) > (state.regSessionAdded || 0));
@@ -2280,6 +2292,18 @@
     }
 
     if (w.mode === 'TRAINING_COMPLETE_WAIT') {
+      if (!isPlayerInsideCafe() || state.wanted > 0) {
+        if (state.cafeJob) {
+          state.cafeJob.stage = 'idle';
+          state.cafeJob.trainingDone = false;
+          state.cafeJob.workerSentOff = false;
+        }
+        w.trainingTimer = 0;
+        w.mode = 'BEHIND_COUNTER';
+        w.canServe = true;
+        if (w.mesh) w.mesh.visible = true;
+        return;
+      }
       w.phase = (w.phase || 0) + dt * 1.5;
       if (w.mesh.userData) applyWalkRig(w.mesh.userData, w.phase, 0.03, totT);
       if (!state.activeModal && !state.inCashRegister && !state.inEspressoShop && !state.inWallShop) {

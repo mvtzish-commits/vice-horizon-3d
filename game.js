@@ -14878,7 +14878,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       if(v.dead || v===state.inVehicle)return;
       const t = raySphereDist(origin,dir,v.x,v.y+1.05,v.z,2.3,bestDist);
       if(t!==null && t>=minAimDist && t<bestDist){
-        bestDist=t; foundLabel=`${v.spec.name} • ${Math.max(0,Math.round(v.hp))} HP`;
+        bestDist=t; foundLabel=null;
       }
     });
 
@@ -14978,8 +14978,8 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
     if (!chopper || !chopper.active || chopper.hp <= 0) return;
     chopper.hp = Math.max(0, chopper.hp - amount);
     if (chopper.mesh) {
-      chopper.mesh.rotation.z += (Math.random() - 0.5) * 0.22;
-      chopper.mesh.rotation.x -= 0.08;
+      chopper._hitTiltZ = Math.max(-0.18, Math.min(0.18, (chopper._hitTiltZ || 0) + (Math.random() - 0.5) * 0.22));
+      chopper._hitTiltX = Math.max(-0.16, Math.min(0.16, (chopper._hitTiltX || 0) - 0.09));
     }
     if (chopper.hp <= 0) {
       chopper.active = false;
@@ -15833,6 +15833,18 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
         try { cafeCashRegisterRef.addMoney(200); } catch(_){}
       }
     }
+    // Cancel cafe training immediately if player leaves the cafe or gets a wanted star
+    if (state.cafeJob && state.cafeJob.stage === 'training' && (!isPlayerInsideCafe() || state.wanted > 0)) {
+      const _leftCafe = !isPlayerInsideCafe();
+      state.cafeJob.stage = 'idle';
+      state.cafeJob.trainingDone = false;
+      state.cafeJob.workerSentOff = false;
+      w.trainingTimer = 0;
+      w.mode = 'BEHIND_COUNTER';
+      w.canServe = true;
+      if (w.mesh) w.mesh.visible = true;
+      showToast(_leftCafe ? 'Training ended because you left the cafe.' : 'Training ended because the police are after you.');
+    }
     // Theft check: leaving cafe after taking money from register -> 2 wanted stars + WIPE all shift gains & lower empathy/level!
     if (state.cafeJob && !isPlayerInsideCafe()) {
       const stoleCash = !!(state.cafeJob.tookMoneyFromReg || (state.regSessionTaken || 0) > (state.regSessionAdded || 0));
@@ -15986,6 +15998,18 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
     }
 
     if (w.mode === 'TRAINING_COMPLETE_WAIT') {
+      if (!isPlayerInsideCafe() || state.wanted > 0) {
+        if (state.cafeJob) {
+          state.cafeJob.stage = 'idle';
+          state.cafeJob.trainingDone = false;
+          state.cafeJob.workerSentOff = false;
+        }
+        w.trainingTimer = 0;
+        w.mode = 'BEHIND_COUNTER';
+        w.canServe = true;
+        if (w.mesh) w.mesh.visible = true;
+        return;
+      }
       w.phase = (w.phase || 0) + dt * 1.5;
       if (w.mesh.userData) applyWalkRig(w.mesh.userData, w.phase, 0.03, totT);
       if (!state.activeModal && !state.inCashRegister && !state.inEspressoShop && !state.inWallShop) {
@@ -17219,20 +17243,22 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
               const safeA = resolveCol(v.x + nxC * pushA, v.z + nzC * pushA, colR, v.y);
               v.x = safeA.x;
               v.z = safeA.z;
-              if(!tv.isTraffic && tv.vehType !== 'tank'){
-                const safeB = resolveCol(tv.x - nxC * pushB, tv.z - nzC * pushB, 1.4, tv.y || 0);
+              if(tv.vehType !== 'tank'){
+                const safeB = resolveCol(tv.x - nxC * pushB * 1.15, tv.z - nzC * pushB * 1.15, 1.4, tv.y || 0);
                 tv.x = safeB.x; tv.z = safeB.z;
                 tv.mesh.position.set(tv.x, (tv.y || 0) + (tv._rollLift || 0), tv.z);
               }
               const rvx = v.vx - (tv.vx || 0), rvz = v.vz - (tv.vz || 0);
               const relAlong = rvx * nxC + rvz * nzC;
               if(relAlong < 0){
-                const bounce = -relAlong * 0.55;
-                v.vx += nxC * bounce * (mB / totalM) * 1.4;
-                v.vz += nzC * bounce * (mB / totalM) * 1.4;
+                const bounce = -relAlong * 0.78;
+                v.vx += nxC * bounce * (mB / totalM) * 1.15;
+                v.vz += nzC * bounce * (mB / totalM) * 1.15;
                 if(tv.vehType !== 'tank'){
-                  tv.vx = (tv.vx || 0) - nxC * bounce * (mA / totalM) * 0.85;
-                  tv.vz = (tv.vz || 0) - nzC * bounce * (mA / totalM) * 0.85;
+                  tv.vx = (tv.vx || 0) - nxC * bounce * (mA / totalM) * 1.55;
+                  tv.vz = (tv.vz || 0) - nzC * bounce * (mA / totalM) * 1.55;
+                  tv._lastHitByPlayerT = totT;
+                  if(tv.isTraffic){ tv._tSpd = Math.max(0, (tv._tSpd || 0) * 0.25); tv._pushedTimer = 2.0; }
                 }
                 const impactSpd = -relAlong;
                 if(impactSpd > 6.5 && now >= (tv._colDmgCd || 0)){
@@ -18902,7 +18928,9 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       chopper.rotor.rotation.y+=dt*28;
       const dx=state.x-chopper.x,dz=state.z-chopper.z,dist=Math.hypot(dx,dz);
       if(dist>22){chopper.x+=(dx/dist)*18*dt;chopper.z+=(dz/dist)*18*dt;}
-      chopper.y=23+Math.sin(totT*1.6)*1.8; chopper.mesh.position.set(chopper.x,chopper.y,chopper.z); chopper.mesh.rotation.y=Math.atan2(-dx,-dz);
+      chopper._hitTiltX = (chopper._hitTiltX || 0) * Math.exp(-dt * 6.5);
+      chopper._hitTiltZ = (chopper._hitTiltZ || 0) * Math.exp(-dt * 6.5);
+      chopper.y=23+Math.sin(totT*1.6)*1.8; chopper.mesh.position.set(chopper.x,chopper.y,chopper.z); chopper.mesh.rotation.y=Math.atan2(-dx,-dz); chopper.mesh.rotation.x=chopper._hitTiltX; chopper.mesh.rotation.z=chopper._hitTiltZ;
       chopper.shootCd-=dt;
       if(chopper.shootCd<=0&&dist<75&&!state.dead&&state.wanted>0){chopper.shootCd=2.1;const mPos=new THREE.Vector3(chopper.x,chopper.y-0.5,chopper.z),hitC=hasLineOfSight(chopper.x,chopper.z,state.x,state.z,1.2)&&_enemyHitRoll(dist,75,0.78),pPos=new THREE.Vector3(state.x,state.y+1.2,state.z);if(!hitC)pPos.add(_missOffset(dist,2.2));spawnTracer(mPos,pPos,0xff4444);if(hitC)damagePlayer(state.inVehicle?(state.inVehicle.vehType==='tank'?16:5):11, false, 'chopper');}
     }
@@ -20083,8 +20111,116 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
         return;
       }
       if(!v.isTraffic||v.dead||state.inVehicle===v||(state.vehTrans&&state.vehTrans.car===v))return;
+      if((v._pushedTimer || 0) > 0){
+        v._pushedTimer = Math.max(0, v._pushedTimer - dt);
+        const pSpd = Math.hypot(v.vx || 0, v.vz || 0);
+        if(pSpd > 0.2){
+          const pmv = resolveCol(v.x + v.vx * dt, v.z + v.vz * dt, 1.65, v.y || 0);
+          v.x = pmv.x; v.z = pmv.z;
+          const pDamp = Math.exp(-dt * 1.45);
+          if(pmv.hit){ v.vx *= -0.25; v.vz *= -0.25; } else { v.vx *= pDamp; v.vz *= pDamp; }
+          v.speed = Math.hypot(v.vx, v.vz);
+          v.y = getGroundHeight(v.x, v.z, v.y || 0);
+          v.mesh.position.set(v.x, v.y + (v._rollLift || 0), v.z);
+        }
+      }
       UtilityAI.stepTrafficDriver(v, dt, totT);
     });
+
+    // Moving / pushed vehicles (not driven by player) push, damage, and can kill people in their path
+    for (let vi = 0; vi < vehicles.length; vi++) {
+      const pv = vehicles[vi];
+      if (!pv || pv.dead || pv === state.inVehicle) continue;
+      const pvSpd = Math.hypot(pv.vx || 0, pv.vz || 0);
+      if (pvSpd < 1.8) continue;
+      const pvxN = pv.vx / pvSpd, pvzN = pv.vz / pvSpd;
+      const hitRad = isTwoWheeler(pv) ? 1.0 : 1.95;
+      const pushDist = Math.min(2.6, 0.75 + pvSpd * 0.11);
+      const dmg = Math.max(8, Math.round(pvSpd * 5.2));
+      const fromPlayer = !!(pv._lastHitByPlayerT && (totT - pv._lastHitByPlayerT) < 5.0);
+
+      for (let ni = 0; ni < npcs.length; ni++) {
+        const n = npcs[ni];
+        if (!n || n.dead || totT < (n._carHitCd || 0)) continue;
+        if (Math.hypot(n.x - pv.x, n.z - pv.z) < hitRad) {
+          n._carHitCd = totT + 0.55;
+          const sc = resolveCol(n.x + pvxN * pushDist, n.z + pvzN * pushDist, 0.45, n.y || 0);
+          n.x = sc.x; n.z = sc.z;
+          n.hp -= dmg;
+          n.state = 'FLEE'; n.fleeTimer = 8;
+          emitSmoke(n.x, (n.y || 0) + 1.0, n.z, 0xef4444);
+          if (fromPlayer) { AudioSys.impact(Math.min(0.45, pvSpd * 0.025)); addWanted(1); }
+          if (n.hp <= 0) {
+            n.dead = true; n.respawnTimer = 16;
+            n.mesh.position.set(n.x, 0.22, n.z);
+            n.mesh.rotation.x = Math.PI / 2;
+            if (fromPlayer) { state.cash += 150; saveProgress(); showToast('Bystander knocked down! +$150'); }
+          } else {
+            n.mesh.position.set(n.x, getGroundHeight(n.x, n.z, n.y || 0), n.z);
+          }
+        }
+      }
+      for (let si = 0; si < baseSoldiers.length; si++) {
+        const s = baseSoldiers[si];
+        if (!s || s.dead || totT < (s._carHitCd || 0)) continue;
+        if (Math.hypot(s.x - pv.x, s.z - pv.z) < hitRad) {
+          s._carHitCd = totT + 0.55;
+          const sc = resolveCol(s.x + pvxN * pushDist, s.z + pvzN * pushDist, 0.45, s.y || 0);
+          s.x = sc.x; s.z = sc.z;
+          s.hp -= dmg;
+          emitSmoke(s.x, (s.y || 0) + 1.0, s.z, 0xef4444);
+          if (fromPlayer) { AudioSys.impact(Math.min(0.45, pvSpd * 0.025)); addWanted(1); }
+          if (s.hp <= 0) {
+            s.dead = true; s.respawnTimer = 18;
+            s.mesh.position.set(s.x, 0.22, s.z);
+            s.mesh.rotation.x = Math.PI / 2;
+            if (fromPlayer) { state.cash += 200; saveProgress(); showToast('Soldier knocked down! +$200'); }
+          } else {
+            s.mesh.position.set(s.x, getGroundHeight(s.x, s.z, s.y || 0), s.z);
+          }
+        }
+      }
+      for (let pi = 0; pi < policeUnits.length; pi++) {
+        const u = policeUnits[pi];
+        if (!u || !u.dismounted || u.dead || totT < (u._carHitCd || 0)) continue;
+        if (Math.hypot(u.ox - pv.x, u.oz - pv.z) < hitRad) {
+          u._carHitCd = totT + 0.55;
+          const sc = resolveCol(u.ox + pvxN * pushDist, u.oz + pvzN * pushDist, 0.45, u.y || 0);
+          u.ox = sc.x; u.oz = sc.z;
+          u.hp -= dmg;
+          emitSmoke(u.ox, (u.y || 0) + 1.0, u.oz, 0x38bdf8);
+          if (fromPlayer) { AudioSys.impact(Math.min(0.45, pvSpd * 0.025)); addWanted(1); }
+          if (u.hp <= 0) {
+            u.dead = true; u.respawnTimer = 15;
+            u.officer.position.set(u.ox, 0.22, u.oz);
+            u.officer.rotation.x = Math.PI / 2;
+            if (fromPlayer) { state.cash += 200; saveProgress(); showToast('Officer knocked down! +$200'); }
+          } else {
+            u.officer.position.set(u.ox, getGroundHeight(u.ox, u.oz, u.y || 0), u.oz);
+          }
+        }
+      }
+      for (let bi = 0; bi < barricadeOfficers.length; bi++) {
+        const u = barricadeOfficers[bi];
+        if (!u || u.dead || totT < (u._carHitCd || 0)) continue;
+        if (Math.hypot(u.x - pv.x, u.z - pv.z) < hitRad) {
+          u._carHitCd = totT + 0.55;
+          const sc = resolveCol(u.x + pvxN * pushDist, u.z + pvzN * pushDist, 0.45, u.y || 0);
+          u.x = sc.x; u.z = sc.z;
+          u.hp -= dmg;
+          emitSmoke(u.x, (u.y || 0) + 1.0, u.z, 0x38bdf8);
+          if (fromPlayer) { AudioSys.impact(Math.min(0.45, pvSpd * 0.025)); addWanted(1); }
+          if (u.hp <= 0) {
+            u.dead = true; u.respawnTimer = 18;
+            u.mesh.position.set(u.x, 0.22, u.z);
+            u.mesh.rotation.x = Math.PI / 2;
+            if (fromPlayer) { state.cash += 250; saveProgress(); showToast('Roadblock officer knocked down! +$250'); }
+          } else {
+            u.mesh.position.set(u.x, getGroundHeight(u.x, u.z, u.y || 0), u.z);
+          }
+        }
+      }
+    }
 
     // Universal 70% Velocity Transfer & Directional Friction/Flip Crash Solver
     // Applies symmetrically to: player <-> any car, traffic <-> anyone, police <-> anyone!
@@ -20149,9 +20285,9 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
           const atkSpdAlong = Math.max(0, atkVx * vnx + atkVz * vnz);
           if (atkSpdAlong < 2.2) continue;
 
-          // Smoothed velocity transfer capped to prevent unrealistic launches during pileups
-          const transfer = 0.58;
-          const cappedPush = Math.min(13.5, atkSpdAlong * transfer);
+          // Stronger velocity transfer so rammed vehicles get pushed visibly farther
+          const transfer = 0.85;
+          const cappedPush = Math.min(22.0, atkSpdAlong * transfer);
           const pushVx = vnx * cappedPush;
           const pushVz = vnz * cappedPush;
 
@@ -20164,6 +20300,8 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
           if (vic.vehType !== 'tank') {
             vic.vx = (vic.vx || 0) + pushVx;
             vic.vz = (vic.vz || 0) + pushVz;
+            if (atk === state.inVehicle) vic._lastHitByPlayerT = totT;
+            if (vic.isTraffic) vic._pushedTimer = 2.0;
             // Side hit (doors): moderate roll/tip torque without erratic popping
             if (sideFactor > 0.45 && atkSpdAlong > 7.5 && !isTwoWheeler(vic)) {
               const tipTorque = (sideFactor * Math.min(18, atkSpdAlong) * 0.14) * (Math.sign(sideDot) || 1);
