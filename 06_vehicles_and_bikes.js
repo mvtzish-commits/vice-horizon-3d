@@ -186,18 +186,7 @@
   cockpitGroup.visible = false;
   camera.add(cockpitGroup);
 
-  function disposeObject3D(obj) {
-    if (!obj) return;
-    const mats = new Set();
-    obj.traverse(c => {
-      if (c.geometry) c.geometry.dispose();
-      if (c.material) {
-        if (Array.isArray(c.material)) c.material.forEach(m => m && mats.add(m));
-        else mats.add(c.material);
-      }
-    });
-    mats.forEach(m => { if (typeof m.dispose === 'function') m.dispose(); });
-  }
+  // disposeObject3D is unified in 02_armor_and_characters.js (_vhShared-safe + texture disposal)
 
   let wp1pMesh=null, wp3pMesh=null;
   function equipWeapon(idx, playDraw=true){

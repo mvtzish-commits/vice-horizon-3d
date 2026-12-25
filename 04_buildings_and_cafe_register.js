@@ -1,3 +1,15 @@
+  const _vhBoxGeoCache = window._vhBoxGeoCache || (window._vhBoxGeoCache = new Map());
+  function _getCachedBoxGeo(w, h, d) {
+    const k = `${w}|${h}|${d}`;
+    let g = _vhBoxGeoCache.get(k);
+    if (!g) {
+      g = new THREE.BoxGeometry(w, h, d);
+      g._vhShared = true;
+      _vhBoxGeoCache.set(k, g);
+    }
+    return g;
+  }
+
   // =========================================================================
   // [Stage B] 4 modular buildings (copied directly without player/camera)
   // =========================================================================
@@ -59,7 +71,7 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       const matHazard = new THREE.MeshStandardMaterial({ map: createHazardTex(), roughness: 0.7 });
 
       function addBox(w, h, d, x, y, z, mat, opts = {}) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        const m = new THREE.Mesh(_getCachedBoxGeo(w, h, d), mat);
         m.position.set(x, y, z); m.castShadow = opts.cast !== false; m.receiveShadow = opts.recv !== false;
         (opts.parent || group).add(m);
         if (opts.collide) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - h / 2, maxY: y + h / 2, minZ: z - d / 2, maxZ: z + d / 2 });
@@ -723,7 +735,7 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       });
 
       function addBox(parent, w, h, d, x, y, z, mat, rx = 0, ry = 0, rz = 0) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        const m = new THREE.Mesh(_getCachedBoxGeo(w, h, d), mat);
         m.position.set(x, y, z);
         if (rx || ry || rz) m.rotation.set(rx, ry, rz);
         m.castShadow = true;
@@ -1410,7 +1422,7 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       const matCupWhite = new THREE.MeshStandardMaterial({ color: 0xf5f0e6, roughness: 0.45 });
 
       function addBox(w, h, d, x, y, z, mat, rx = 0, ry = 0, rz = 0) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        const m = new THREE.Mesh(_getCachedBoxGeo(w, h, d), mat);
         m.position.set(x, y, z);
         if (rx || ry || rz) m.rotation.set(rx, ry, rz);
         m.castShadow = true; m.receiveShadow = true;
@@ -1595,7 +1607,7 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       const matGlowFridge = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 0.55 });
 
       function addBox(w, h, d, x, y, z, mat, opts = {}) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        const m = new THREE.Mesh(_getCachedBoxGeo(w, h, d), mat);
         m.position.set(x, y, z); m.castShadow = opts.cast !== false; m.receiveShadow = opts.recv !== false;
         (opts.parent || group).add(m);
         if (opts.collide) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - h / 2, maxY: y + h / 2, minZ: z - d / 2, maxZ: z + d / 2 });
@@ -2098,7 +2110,7 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       const matScreen = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x06b6d4, emissiveIntensity: 0.9 });
 
       function addBox(w, h, d, x, y, z, mat, opts = {}) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        const m = new THREE.Mesh(_getCachedBoxGeo(w, h, d), mat);
         m.position.set(x, y, z);
         m.castShadow = opts.cast !== false; m.receiveShadow = opts.recv !== false;
         (opts.parent || group).add(m);
@@ -2232,7 +2244,8 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
         const wp = WEAPONS[wpIdx];
         addBox(0.12, 2.18, 1.28, -HW + WT + 0.06, 2.02, bz, matDark);
         addBox(0.06, 2.04, 1.18, -HW + WT + 0.13, 2.02, bz, matBox);
-        rowYs.forEach((ry, ri) => {
+        {
+          const ry = rowYs[1];
           const pivot = new THREE.Group();
           const wm = buildWeaponMesh(wp, false);
           wm.rotation.y = 0; // weapon length lies along Z, profile faces +X into the shop
@@ -2248,10 +2261,8 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
           pivot.add(wm);
           pivot.position.set(wallMountX, ry, bz);
           group.add(pivot);
-          if (ri === 1) {
-            featuredWeapons.push({ pivot, localX: wallMountX, localY: ry, localZ: bz });
-          }
-        });
+          featuredWeapons.push({ pivot, localX: wallMountX, localY: ry, localZ: bz });
+        }
       });
 
       // 3 Glass Display Cases (front-left) with 4 real 3D ammo cartons
@@ -2636,15 +2647,17 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       const matSofaRed = new THREE.MeshStandardMaterial({
         color: 0x7b3333, roughness: 0.88, metalness: 0.02
       });
+      const _holoMapTex = createHoloMapTexture();
       const matCyanScreen = new THREE.MeshStandardMaterial({
-        map: createHoloMapTexture(), emissive: 0x2dd4bf, emissiveMap: createHoloMapTexture(),
+        map: _holoMapTex, emissive: 0x2dd4bf, emissiveMap: _holoMapTex,
         emissiveIntensity: 1.25, roughness: 0.2, metalness: 0.1
       });
       const matAmberScreen = new THREE.MeshStandardMaterial({
         color: 0xd99532, emissive: 0xf59e0b, emissiveIntensity: 1.1, roughness: 0.25
       });
+      const _serverFrontTex = createServerFrontTexture();
       const matServerFront = new THREE.MeshStandardMaterial({
-        map: createServerFrontTexture(), emissive: 0xf59e0b, emissiveMap: createServerFrontTexture(),
+        map: _serverFrontTex, emissive: 0xf59e0b, emissiveMap: _serverFrontTex,
         emissiveIntensity: 0.9, roughness: 0.45, metalness: 0.4
       });
       const matVault = new THREE.MeshStandardMaterial({
@@ -2652,7 +2665,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       });
 
       function addBox(w, h, d, x, y, z, mat, opts = {}) {
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        const mesh = new THREE.Mesh(_getCachedBoxGeo(w, h, d), mat);
         mesh.position.set(x, y, z);
         mesh.castShadow = opts.cast !== false;
         mesh.receiveShadow = opts.recv !== false;
@@ -3147,7 +3160,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
   })();
 
 
-  const CAFE_POS = { x: -23, z: 34 };
+  const CAFE_POS = { x: -23, z: 34, doorX: -16.55, doorZ: 32.5 };
   const HQ_POS = { x: 56, z: -52 };
   const customBuildings = [];
 
@@ -3349,7 +3362,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
   };
 
   function addBox(x,y,z,w,h,d,mat,col=false,minY=0,maxY=999){
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+    const m = new THREE.Mesh(_getCachedBoxGeo(w, h, d), mat);
     m.position.set(x,y,z); scene.add(m);
     if(col) addCol(x,z,w,d,minY,maxY);
     return m;
@@ -3651,7 +3664,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
   // [Stage A] Gun shop door removed
 
   function createTower(x,z,w,d,h){
-    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({map:texs[Math.floor(Math.random()*texs.length)]}));
+    const m=new THREE.Mesh(_getCachedBoxGeo(w, h, d),new THREE.MeshLambertMaterial({map:texs[Math.floor(Math.random()*texs.length)]}));
     m.position.set(x,h/2,z); scene.add(m); addCol(x,z,w,d,0,h+0.3);
     const tr=new THREE.Mesh(new THREE.BoxGeometry(w+0.4,0.55,d+0.4),new THREE.MeshBasicMaterial({color:[0xf59e0b,0x22d3ee,0xec4899,0xa855f7][Math.floor(Math.random()*4)]}));
     tr.position.set(x,h-0.4,z); scene.add(tr);

@@ -1,14 +1,90 @@
+  const _vhTmpV1 = new THREE.Vector3();
+  const _vhTmpV2 = new THREE.Vector3();
+  const _vhTmpV3 = new THREE.Vector3();
+  const _vhTmpQ1 = new THREE.Quaternion();
+  let _vhAutoRoofTargets = null;
+  let _vhAutoRoofCount = -1;
+
+  let _vhAnimDt = 0.016;
+  function _enemyHitRoll(dist, maxRange, accMult=1.0){
+    if(dist > Math.max(maxRange, 320)) return false;
+    const dxm = state.x - (state._lastAiX ?? state.x);
+    const dzm = state.z - (state._lastAiZ ?? state.z);
+    const pSpd = Math.hypot(dxm, dzm) / Math.max(0.008, _vhAnimDt);
+    // Gradual exponential falloff: ~91% @10m, ~39% @100m, ~15% @200m, ~4% @300m
+    const distNorm = Math.min(1, Math.max(0, dist) / 300);
+    let chance = Math.exp(-dist / 105);
+    if(dist > 200) chance *= Math.max(0.45, 1 - (dist - 200) / 260);
+    if(state.inVehicle || pSpd > 12){
+      chance *= (0.76 - distNorm * 0.52); // 0.76 close -> 0.24 far
+    } else if(pSpd > 3.2){
+      chance *= (0.88 - distNorm * 0.56); // 0.88 close -> 0.32 far
+    }
+    chance = Math.min(0.52, Math.max(0.005, chance * accMult * 0.48));
+    return Math.random() < chance;
+  }
+  function _missOffset(dist, spreadMult=1.0){
+    const sp = (0.95 + (dist / 36) * 1.9) * spreadMult;
+    return new THREE.Vector3((Math.random()-0.5)*sp, (Math.random()-0.5)*0.9*spreadMult, (Math.random()-0.5)*sp);
+  }
+  function isShotBlockedByVehicle(sx, sz, tx, tz, ignoreVeh) {
+    if (state.inVehicle) return null;
+    const dx = tx - sx, dz = tz - sz;
+    const segLen2 = dx * dx + dz * dz;
+    if (segLen2 < 1.0) return null;
+    let bestT = 1.0, bestHit = null;
+    for (let vi = 0; vi < vehicles.length; vi++) {
+      const v = vehicles[vi];
+      if (!v || v.dead || v === ignoreVeh) continue;
+      const hw = ((v.spec && v.spec.width) ? v.spec.width * 0.5 : 1.0) + 0.25;
+      const hl = ((v.spec && v.spec.length) ? v.spec.length * 0.5 : 2.1) + 0.25;
+      const r = Math.max(hw, hl);
+      const vx = v.x - sx, vz = v.z - sz;
+      let t = (vx * dx + vz * dz) / segLen2;
+      if (t <= 0.03 || t >= bestT - 0.02) continue;
+      const cx = sx + dx * t, cz = sz + dz * t;
+      const offX = cx - v.x, offZ = cz - v.z;
+      if (offX * offX + offZ * offZ > r * r) continue;
+      const cy = Math.cos(-(v.yaw || 0)), sy = Math.sin(-(v.yaw || 0));
+      const lx = offX * cy - offZ * sy;
+      const lz = offX * sy + offZ * cy;
+      if (Math.abs(lx) <= hw && Math.abs(lz) <= hl) {
+        bestT = t;
+        bestHit = { x: cx, z: cz, y: (v.y || 0) + Math.min(1.25, ((v.spec && v.spec.height) || 1.5) * 0.65), v };
+      }
+    }
+    return bestHit;
+  }
+
   function animate(){
     requestAnimationFrame(animate);
     if (_glLost) return;
-    const now=performance.now(), dt=Math.min(0.05,(now-lastT)/1000); lastT=now; totT+=dt;
+    const now=performance.now(), dt=Math.min(0.05,(now-lastT)/1000); lastT=now; totT+=dt; _vhAnimDt=dt;
     try {
 
     if(state.goldReady===false){state.goldTimer-=dt;if(state.goldTimer<=0){state.goldReady=true;state.goldTimer=0;}}
-    if(window.fountainDrops){window.fountainDrops.forEach(fd=>{const ph=(totT*1.6+fd.off)%1;fd.m.position.set(fd.bx+Math.cos(fd.ang)*ph*4.5,0.8+Math.sin(ph*Math.PI)*3.2,fd.bz+Math.sin(fd.ang)*ph*4.5);});}
+    if(window.fountainDrops && window.fountainDrops.length){
+      const _f0 = window.fountainDrops[0];
+      const _fdx = _f0.bx - state.x, _fdz = _f0.bz - state.z;
+      if (_fdx * _fdx + _fdz * _fdz < 32400) {
+        const _fds = window.fountainDrops;
+        for (let _fi = 0; _fi < _fds.length; _fi++) {
+          const fd = _fds[_fi];
+          const ph = (totT * 1.6 + fd.off) % 1;
+          fd.m.position.set(fd.bx + Math.cos(fd.ang) * ph * 4.5, 0.8 + Math.sin(ph * Math.PI) * 3.2, fd.bz + Math.sin(fd.ang) * ph * 4.5);
+        }
+      }
+    }
     tickWeather(dt);
 
-    doors.forEach(d=>{ d.angle += (d.targetAngle - d.angle)*Math.min(1, dt*10); d.pivot.rotation.y = d.angle; });
+    for (let _di0 = 0; _di0 < doors.length; _di0++) {
+      const d = doors[_di0];
+      const _diff = d.targetAngle - d.angle;
+      if (_diff > 0.001 || _diff < -0.001) {
+        d.angle += _diff * Math.min(1, dt * 10);
+        d.pivot.rotation.y = d.angle;
+      }
+    }
     if (typeof customBuildings !== 'undefined') {
       const px = state.x, pz = state.z;
       for (const cb of customBuildings) {
@@ -18,7 +94,7 @@
           const dx = dwx - px;
           const dz = dwz - pz;
           let shouldOpen = (dx * dx + dz * dz) < 22;
-          if (!shouldOpen && typeof npcs !== 'undefined') {
+          if (!shouldOpen && (dx * dx + dz * dz < 14400) && typeof npcs !== 'undefined') {
             for (let _ni = 0; _ni < npcs.length; _ni++) {
               const _nn = npcs[_ni];
               if (!_nn || _nn.dead) continue;
@@ -679,7 +755,16 @@
                   tv.vx = (tv.vx || 0) - nxC * bounce * (mA / totalM) * 1.55;
                   tv.vz = (tv.vz || 0) - nzC * bounce * (mA / totalM) * 1.55;
                   tv._lastHitByPlayerT = totT;
-                  if(tv.isTraffic){ tv._tSpd = Math.max(0, (tv._tSpd || 0) * 0.25); tv._pushedTimer = 2.0; }
+                  // Drift slide & angular spin impulse on impact
+                  const _tvFx = -Math.sin(tv.yaw || 0), _tvFz = -Math.cos(tv.yaw || 0);
+                  const _hitSide = (nxC * _tvFz - nzC * _tvFx);
+                  const _impactP = Math.max(0, -relAlong);
+                  if (_impactP > 3.5 && !isTwoWheeler(tv)) {
+                    const _spinDir = (Math.abs(_hitSide) > 0.12) ? Math.sign(_hitSide) : (Math.random() < 0.5 ? 1 : -1);
+                    tv._spinVel = (tv._spinVel || 0) + _spinDir * Math.min(4.6, 0.8 + _impactP * 0.18);
+                    tv._driftSlideTimer = Math.max(tv._driftSlideTimer || 0, Math.min(2.4, 0.7 + _impactP * 0.08));
+                  }
+                  if(tv.isTraffic){ tv._tSpd = Math.max(0, (tv._tSpd || 0) * 0.25); tv._pushedTimer = Math.max(tv._pushedTimer || 0, 2.2); }
                 }
                 const impactSpd = -relAlong;
                 if(impactSpd > 6.5 && now >= (tv._colDmgCd || 0)){
@@ -827,9 +912,9 @@
             // CRITICAL ANGLE CHECK -> LOWSIDE CRASH! Bike slides on its side & rider is ejected!
             if (Math.abs(v.roll) >= critCrashAngle && Math.abs(vf) > 7.5) {
               ejectFromBike(v, v.vehType === 'bicycle' ? '💥 Crash! Thrown from the bicycle!' : '💥 Crash! Thrown from the motorcycle!');
-              return;
             }
 
+            if (state.inVehicle === v) {
             // Apply transforms (rear tire stays grounded during wheelie)
             const wbH = (v.mesh.userData && v.mesh.userData.wbHalf) || 0.72;
             v._wheelieLift = wbH * Math.sin(v._wheelieAngle || 0);
@@ -846,6 +931,7 @@
               const spdPct = Math.min(1, Math.max(0.08, v.speed / (sp.maxSpeed || 40)));
               v.dashBar.scale.x = spdPct;
               v.dashBar.material.color.setHex(spdPct > 0.82 ? 0xef4444 : (spdPct > 0.58 ? 0xfacc15 : 0x22d3ee));
+            }
             }
           } else if(v.vehType === 'tank'){
             const tankLean = Math.max(-0.18, Math.min(0.18, -v.steer * Math.min(1, v.speed / 22) * 0.09 - vs * 0.004));
@@ -1014,10 +1100,11 @@
         camera.updateMatrixWorld(true);
         v.mesh.updateMatrixWorld(true);
 
+        { const _bf=$('btnVehFire'); if(_bf) _bf.classList.toggle('reloading', v.vehType==='tank' && (v.fireCd || 0) > 0.05); }
+
         // Drive-by shooting from regular (non-military) vehicles using the player's equipped weapon
         if(!v.isMilitary){
           v.fireCd = Math.max(0, (v.fireCd || 0) - dt);
-          { const _bf=$('btnVehFire'); if(_bf) _bf.classList.toggle('reloading', v.vehType==='tank' && v.fireCd>0.05); }
           const wantDb = window._vehFireHeld || keys['KeyF'];
           if(wantDb && v.fireCd <= 0 && !state.reloading){
             let wpDb = WEAPONS[state.weaponIdx];
@@ -2078,7 +2165,20 @@
             window._autoRoofRay.set(window._autoRoofOrigin, window._autoRoofUp);
             window._autoRoofRay.near = 0.25;
             window._autoRoofRay.far = 8.5;
-            const _rHits = window._autoRoofRay.intersectObjects(scene.children, true);
+            let _roofTargets = _vhAutoRoofTargets;
+            const _cbLen = (typeof customBuildings !== 'undefined') ? customBuildings.length : 0;
+            if (!_roofTargets || _vhAutoRoofCount !== _cbLen) {
+              _roofTargets = [];
+              if (typeof customBuildings !== 'undefined') {
+                for (let _cbi = 0; _cbi < customBuildings.length; _cbi++) {
+                  const _cb = customBuildings[_cbi];
+                  if (_cb && _cb.bldg && (_cb.bldg.roofGroup || _cb.bldg.group)) _roofTargets.push(_cb.bldg.roofGroup || _cb.bldg.group);
+                }
+              }
+              _vhAutoRoofTargets = _roofTargets;
+              _vhAutoRoofCount = _cbLen;
+            }
+            const _rHits = _roofTargets.length ? window._autoRoofRay.intersectObjects(_roofTargets, true) : [];
             for (let _ri = 0; _ri < _rHits.length; _ri++) {
               const _h = _rHits[_ri];
               const _o = _h && _h.object;
@@ -2294,55 +2394,6 @@
     } else {
       barricadeSpawned=false;
       if(chopper.active){chopper.active=false;chopper.mesh.visible=false;}
-    }
-    function _enemyHitRoll(dist, maxRange, accMult=1.0){
-      if(dist > Math.max(maxRange, 320)) return false;
-      const dxm = state.x - (state._lastAiX ?? state.x);
-      const dzm = state.z - (state._lastAiZ ?? state.z);
-      const pSpd = Math.hypot(dxm, dzm) / Math.max(0.008, dt);
-      // Gradual exponential falloff: ~91% @10m, ~39% @100m, ~15% @200m, ~4% @300m
-      const distNorm = Math.min(1, Math.max(0, dist) / 300);
-      let chance = Math.exp(-dist / 105);
-      if(dist > 200) chance *= Math.max(0.45, 1 - (dist - 200) / 260);
-      if(state.inVehicle || pSpd > 12){
-        chance *= (0.76 - distNorm * 0.52); // 0.76 close -> 0.24 far
-      } else if(pSpd > 3.2){
-        chance *= (0.88 - distNorm * 0.56); // 0.88 close -> 0.32 far
-      }
-      chance = Math.min(0.52, Math.max(0.005, chance * accMult * 0.48));
-      return Math.random() < chance;
-    }
-    function _missOffset(dist, spreadMult=1.0){
-      const sp = (0.95 + (dist / 36) * 1.9) * spreadMult;
-      return new THREE.Vector3((Math.random()-0.5)*sp, (Math.random()-0.5)*0.9*spreadMult, (Math.random()-0.5)*sp);
-    }
-    function isShotBlockedByVehicle(sx, sz, tx, tz, ignoreVeh) {
-      if (state.inVehicle) return null;
-      const dx = tx - sx, dz = tz - sz;
-      const segLen2 = dx * dx + dz * dz;
-      if (segLen2 < 1.0) return null;
-      let bestT = 1.0, bestHit = null;
-      for (let vi = 0; vi < vehicles.length; vi++) {
-        const v = vehicles[vi];
-        if (!v || v.dead || v === ignoreVeh) continue;
-        const hw = ((v.spec && v.spec.width) ? v.spec.width * 0.5 : 1.0) + 0.25;
-        const hl = ((v.spec && v.spec.length) ? v.spec.length * 0.5 : 2.1) + 0.25;
-        const r = Math.max(hw, hl);
-        const vx = v.x - sx, vz = v.z - sz;
-        let t = (vx * dx + vz * dz) / segLen2;
-        if (t <= 0.03 || t >= bestT - 0.02) continue;
-        const cx = sx + dx * t, cz = sz + dz * t;
-        const offX = cx - v.x, offZ = cz - v.z;
-        if (offX * offX + offZ * offZ > r * r) continue;
-        const cy = Math.cos(-(v.yaw || 0)), sy = Math.sin(-(v.yaw || 0));
-        const lx = offX * cy - offZ * sy;
-        const lz = offX * sy + offZ * cy;
-        if (Math.abs(lx) <= hw && Math.abs(lz) <= hl) {
-          bestT = t;
-          bestHit = { x: cx, z: cz, y: (v.y || 0) + Math.min(1.25, ((v.spec && v.spec.height) || 1.5) * 0.65), v };
-        }
-      }
-      return bestHit;
     }
     if(chopper.respawnTimer>0)chopper.respawnTimer-=dt;
     if(chopper.active){
@@ -3030,7 +3081,7 @@
               n._cafeHappyTimer = 1.5;
               n._cafeCd = _getCafeRepeatCooldown();
               _assignCafeLocationSwap(n);
-              if (_distPlCafe <= 50 && cafeCashRegisterRef && cafeCashRegisterRef.addAmount) {
+              if (Math.hypot(state.x - CAFE_POS.x, state.z - CAFE_POS.z) <= 50 && cafeCashRegisterRef && cafeCashRegisterRef.addAmount) {
                 const saleAmt = (n._cafeOrder && n._cafeOrder.price) || 12;
                 try { cafeCashRegisterRef.addAmount(saleAmt); } catch(_){}
               }
@@ -3290,7 +3341,7 @@
             n._checkTimer=(n._checkTimer||0)+dt;
             if(n._checkTimer>1.1 && n._checkedIds && ft.ref){ n._checkedIds.add(ft.ref._uid); n._checkTimer=0; }
           }
-        } else if(!n.isChild && !_facingTankP && (_dFamThreat <= UtilityAI.CFG.familyFightDist || Math.hypot(n.x - state.x, n.z - state.z) <= UtilityAI.CFG.familyFightDist)){
+        } else if(!n.isChild && !_facingTankP && (_dFamThreat <= UtilityAI.CFG.familyFightDist || _nd0 <= UtilityAI.CFG.familyFightDist)){
           // Threat got too close to family -> adult members switch TOGETHER to FIGHT!
           if(n.familyId != null){
             for(let fi=0; fi<npcs.length; fi++){
@@ -3473,8 +3524,20 @@
           const _vSx = _vFz, _vSz = -_vFx;
           const _vSp = rSpd || 1;
           const _sideFrac = Math.abs((v.vx / _vSp) * _vSx + (v.vz / _vSp) * _vSz);
-          const drag = isTwoWheeler(v) ? (v._fallen ? 3.4 : 1.65) : (1.05 + _sideFrac * 3.45);
+          if ((v._driftSlideTimer || 0) > 0) v._driftSlideTimer = Math.max(0, v._driftSlideTimer - dt);
+          if (Math.abs(v._spinVel || 0) > 0.02) {
+            v.yaw = (v.yaw || 0) + v._spinVel * dt;
+            v._spinVel *= Math.exp(-dt * 2.2);
+          } else {
+            v._spinVel = 0;
+          }
+          const _inDrift = (v._driftSlideTimer || 0) > 0;
+          const drag = isTwoWheeler(v) ? (v._fallen ? 3.4 : 1.65) : (_inDrift ? (0.85 + _sideFrac * 1.15) : (1.05 + _sideFrac * 3.45));
           const damp = Math.exp(-dt * drag);
+          if (_inDrift && !isTwoWheeler(v) && rSpd > 2.8) {
+            leaveSkid(v.x, v.z, v.yaw || 0, 0.95);
+            if (Math.random() < 0.45) emitSmoke(v.x + (Math.random() - 0.5) * 1.2, (v.y || 0) + 0.2, v.z + (Math.random() - 0.5) * 1.2, 0xe2e8f0);
+          }
           // Integrate impact roll/tip physics for cars hit from the side!
           if(!isTwoWheeler(v) && (Math.abs(v._rollVel || 0) > 0.02 || Math.abs(v.roll || 0) > 0.01)){
             v._rollVel = (v._rollVel || 0) * Math.exp(-dt * 1.45);
@@ -3534,15 +3597,27 @@
       if(!v.isTraffic||v.dead||state.inVehicle===v||(state.vehTrans&&state.vehTrans.car===v))return;
       if((v._pushedTimer || 0) > 0){
         v._pushedTimer = Math.max(0, v._pushedTimer - dt);
+        if((v._driftSlideTimer || 0) > 0) v._driftSlideTimer = Math.max(0, v._driftSlideTimer - dt);
+        if(Math.abs(v._spinVel || 0) > 0.02){
+          v.yaw = (v.yaw || 0) + v._spinVel * dt;
+          v._spinVel *= Math.exp(-dt * 2.2);
+        } else {
+          v._spinVel = 0;
+        }
         const pSpd = Math.hypot(v.vx || 0, v.vz || 0);
         if(pSpd > 0.2){
           const pmv = resolveCol(v.x + v.vx * dt, v.z + v.vz * dt, 1.65, v.y || 0);
           v.x = pmv.x; v.z = pmv.z;
-          const pDamp = Math.exp(-dt * 1.45);
+          const pDamp = Math.exp(-dt * ((v._driftSlideTimer || 0) > 0 ? 1.05 : 1.45));
           if(pmv.hit){ v.vx *= -0.25; v.vz *= -0.25; } else { v.vx *= pDamp; v.vz *= pDamp; }
           v.speed = Math.hypot(v.vx, v.vz);
           v.y = getGroundHeight(v.x, v.z, v.y || 0);
+          if((v._driftSlideTimer || 0) > 0 && pSpd > 2.8){
+            leaveSkid(v.x, v.z, v.yaw || 0, 0.95);
+            if(Math.random() < 0.45) emitSmoke(v.x + (Math.random() - 0.5) * 1.2, (v.y || 0) + 0.2, v.z + (Math.random() - 0.5) * 1.2, 0xe2e8f0);
+          }
           v.mesh.position.set(v.x, v.y + (v._rollLift || 0), v.z);
+          v.mesh.rotation.y = v.yaw;
         }
       }
       UtilityAI.stepTrafficDriver(v, dt, totT);
@@ -3655,6 +3730,7 @@
         for (let j = i + 1; j < vehicles.length; j++) {
           const b = vehicles[j];
           if (!b || b.dead) continue;
+          if (a === state.inVehicle || b === state.inVehicle) continue;
           const dx = b.x - a.x, dz = b.z - a.z;
           if (Math.abs(dx) >= 4.25 || Math.abs(dz) >= 4.25) continue;
           const minD = (_aTwo || isTwoWheeler(b)) ? 2.4 : 4.25;
@@ -3687,7 +3763,7 @@
           if (!b._vehUid) b._vehUid = window._vehUidSeq++;
           const _pkLo = a._vehUid < b._vehUid ? a._vehUid : b._vehUid;
           const _pkHi = a._vehUid < b._vehUid ? b._vehUid : a._vehUid;
-          const pairKey = _pkLo + ':' + _pkHi;
+          const pairKey = _pkLo * 1024 + _pkHi;
           const _cdUntil = window._vehPairCooldowns.get(pairKey) || 0;
           if (now < _cdUntil) continue;
           window._vehPairCooldowns.set(pairKey, now + 260);
@@ -3722,7 +3798,12 @@
             vic.vx = (vic.vx || 0) + pushVx;
             vic.vz = (vic.vz || 0) + pushVz;
             if (atk === state.inVehicle) vic._lastHitByPlayerT = totT;
-            if (vic.isTraffic) vic._pushedTimer = 2.0;
+            if (vic.isTraffic) vic._pushedTimer = Math.max(vic._pushedTimer || 0, 2.2);
+            if (atkSpdAlong > 3.5 && !isTwoWheeler(vic)) {
+              const _sSpin = (Math.abs(sideDot) > 0.12) ? Math.sign(sideDot) : (Math.random() < 0.5 ? 1 : -1);
+              vic._spinVel = (vic._spinVel || 0) + _sSpin * Math.min(4.6, 0.8 + atkSpdAlong * 0.17);
+              vic._driftSlideTimer = Math.max(vic._driftSlideTimer || 0, Math.min(2.4, 0.7 + atkSpdAlong * 0.08));
+            }
             // Side hit (doors): moderate roll/tip torque without erratic popping
             if (sideFactor > 0.45 && atkSpdAlong > 7.5 && !isTwoWheeler(vic)) {
               const tipTorque = (sideFactor * Math.min(18, atkSpdAlong) * 0.14) * (Math.sign(sideDot) || 1);
@@ -3923,32 +4004,33 @@
       const _hasLight = _isPistolOut && state.pistolAttachments.light && _activeGun && _activeGun.userData && _activeGun.userData.tacLightGroup;
       if (_hasLaser) {
         _activeGun.updateWorldMatrix(true, true);
-        const _lp = new THREE.Vector3(); _activeGun.userData.laserPoint.getWorldPosition(_lp);
-        const _gq = new THREE.Quaternion(); _activeGun.getWorldQuaternion(_gq);
-        const _fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(_gq).normalize();
-        const _hitD = Math.min(28, raycastWallDist(_lp.x, _lp.z, _fwd.x, _fwd.z, 28, _lp.y));
-        const _ep = _lp.clone().addScaledVector(_fwd, _hitD);
+        _activeGun.userData.laserPoint.getWorldPosition(_vhTmpV1);
+        _activeGun.getWorldQuaternion(_vhTmpQ1);
+        _vhTmpV2.set(0, 0, -1).applyQuaternion(_vhTmpQ1).normalize();
+        const _hitD = Math.min(28, raycastWallDist(_vhTmpV1.x, _vhTmpV1.z, _vhTmpV2.x, _vhTmpV2.z, 28, _vhTmpV1.y));
+        _vhTmpV3.copy(_vhTmpV1).addScaledVector(_vhTmpV2, _hitD);
         const _pa = window._pistolLaserLine.geometry.attributes.position.array;
-        _pa[0]=_lp.x; _pa[1]=_lp.y; _pa[2]=_lp.z; _pa[3]=_ep.x; _pa[4]=_ep.y; _pa[5]=_ep.z;
+        _pa[0]=_vhTmpV1.x; _pa[1]=_vhTmpV1.y; _pa[2]=_vhTmpV1.z; _pa[3]=_vhTmpV3.x; _pa[4]=_vhTmpV3.y; _pa[5]=_vhTmpV3.z;
         window._pistolLaserLine.geometry.attributes.position.needsUpdate = true;
         window._pistolLaserLine.visible = true;
         window._pistolLaserDot.visible = _hitD < 27.9;
-        window._pistolLaserDot.position.copy(_ep);
+        window._pistolLaserDot.position.copy(_vhTmpV3);
       } else {
         window._pistolLaserLine.visible = false;
         window._pistolLaserDot.visible = false;
       }
       if (_hasLight) {
-        _activeGun.updateWorldMatrix(true, true);
-        const _fp = new THREE.Vector3();
-        (_activeGun.userData.laserPoint || _activeGun).getWorldPosition(_fp);
-        const _gq = new THREE.Quaternion(); _activeGun.getWorldQuaternion(_gq);
-        const _fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(_gq).normalize();
-        window._pistolTacLight.position.copy(_fp);
-        window._pistolTacLight.target.position.copy(_fp).addScaledVector(_fwd, 10);
+        if (!_hasLaser) _activeGun.updateWorldMatrix(true, true);
+        (_activeGun.userData.laserPoint || _activeGun).getWorldPosition(_vhTmpV1);
+        _activeGun.getWorldQuaternion(_vhTmpQ1);
+        _vhTmpV2.set(0, 0, -1).applyQuaternion(_vhTmpQ1).normalize();
+        window._pistolTacLight.position.copy(_vhTmpV1);
+        window._pistolTacLight.target.position.copy(_vhTmpV1).addScaledVector(_vhTmpV2, 10);
         window._pistolTacLight.intensity = 2.6;
+        window._pistolTacLight.visible = true;
       } else {
         window._pistolTacLight.intensity = 0;
+        window._pistolTacLight.visible = false;
       }
     }
     UtilityAI.CrimeSystem.tick(dt);

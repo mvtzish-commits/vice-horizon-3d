@@ -103,7 +103,6 @@
     hideTargetInfo(); window._vehFireHeld=false; state.inVehicle=null;
     cockpitGroup.visible=false; setDrivingControlsVisible(false);
     if(v.vehType!=='tank' && v.vehType!=='apc' && v.vehType!=='chopper' && !isTwoWheeler(v)){
-      _setCarDoorTarget(v, -1, 1.05);
       AudioSys.hit();
       const hwE = (v.spec.width || 2.1) * 0.5;
       const tryLX = v.x - Math.cos(v.yaw) * (hwE + 1.15), tryLZ = v.z + Math.sin(v.yaw) * (hwE + 1.15);
@@ -179,11 +178,6 @@
       else if(nearProp.type==='gold'){if(state.goldReady){state.goldReady=false;state.goldTimer=90;state.cash+=3000;saveProgress();addWanted(3,true);AudioSys.chime();missionEvent('rob_bank');updateHud();showToast('Robbed the vault! +$3,000');}else showToast(`Vault refills in ${Math.ceil(state.goldTimer)} seconds`);}
       return;
     }
-    if(Math.hypot(BASE_ARMORY_POS.x-state.x,BASE_ARMORY_POS.z-state.z)<8.5){
-      WEAPONS.forEach(w=>{ w.owned=true; if(w.id!=='fists'){ w.ammo=w.magSize; w.reserve=w.magSize*6; } });
-      AudioSys.chime(); saveProgress(); updateHud();
-      showToast('Base Armory: all weapons and ammo supplied for free!'); return;
-    }
     if(isNearCashRegister() || isNearEspresso()){
       if(isNearCashRegister() && isNearEspresso()){
         const rp = getCafeWorldPos(CAFE_REGISTER_LOCAL.x, 0, CAFE_REGISTER_LOCAL.z);
@@ -219,8 +213,7 @@
     if(nearDoor){cDoor.textContent=nearDoor.isOpen?'CLOSE':'OPEN';cDoor.classList.add('show');}
     const nearProp = interactProps.find(p=>Math.hypot(p.x-state.x,p.z-state.z)<3.0 && Math.abs(p.y-state.y)<2.2);
     if(nearProp){cProp.textContent='USE';cProp.classList.add('show');}
-    if(Math.hypot(BASE_ARMORY_POS.x-state.x,BASE_ARMORY_POS.z-state.z)<8.5){ cShop.textContent='ARMORY'; cShop.classList.add('show'); }
-    else if(isNearEspresso() && canAccessCafeEspresso()){ cShop.textContent='COFFEE'; cShop.classList.add('show'); }
+    if(isNearEspresso() && canAccessCafeEspresso()){ cShop.textContent='COFFEE'; cShop.classList.add('show'); }
     if(isNearCashRegister() && canAccessCafeRegister()){ cReg.textContent='Register'; cReg.classList.add('show'); }
     else if(Math.hypot((SHOP_POS.x-1.1)-state.x,(SHOP_POS.z+1.15)-state.z)<3.8||Math.hypot(SHOP_POS.x-state.x,SHOP_POS.z-state.z)<5.2){ cShop.textContent='SHOP'; cShop.classList.add('show'); }
     if(Math.hypot(MOD_POS.doorX-state.x,MOD_POS.doorZ-state.z)<6.5){
@@ -260,21 +253,33 @@
   }
 
   const mmCanvas=$('minimap'), mmCtx=mmCanvas.getContext('2d');
+  const _MAP_OFF_MIN_X = -WORLD_HALF - 20, _MAP_OFF_MIN_Z = -WORLD_HALF - 20;
+  const _MAP_OFF_W = (BASE_MAX_X + 20) - _MAP_OFF_MIN_X, _MAP_OFF_H = (WORLD_HALF + 20) - _MAP_OFF_MIN_Z;
+  let _mapStaticCanvas = null;
+  function _getMapStaticCanvas(){
+    if(_mapStaticCanvas) return _mapStaticCanvas;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(_MAP_OFF_W); c.height = Math.ceil(_MAP_OFF_H);
+    const sctx = c.getContext('2d');
+    const sx = x => x - _MAP_OFF_MIN_X, sz = z => z - _MAP_OFF_MIN_Z;
+    sctx.fillStyle='#252f42';
+    [-96,0,96].forEach(o=>{ sctx.fillRect(sx(o)-10,sz(-WORLD_HALF),20,WORLD_HALF*2); sctx.fillRect(sx(-WORLD_HALF),sz(o)-10,WORLD_HALF*2,20); });
+    sctx.strokeStyle='#facc1566'; sctx.lineWidth=2.0; sctx.strokeRect(sx(-WORLD_HALF),sz(-WORLD_HALF),WORLD_HALF*2,WORLD_HALF*2);
+    sctx.fillStyle='#3f4d2d66'; sctx.fillRect(sx(BASE_MIN_X),sz(BASE_MIN_Z),400,400);
+    sctx.strokeStyle='#eab308aa'; sctx.lineWidth=2.4; sctx.strokeRect(sx(BASE_MIN_X),sz(BASE_MIN_Z),400,400);
+    sctx.fillStyle='#252f42';
+    sctx.fillRect(sx(BASE_MIN_X),sz(-9),400,18);
+    sctx.fillRect(sx(BASE_CX-9),sz(BASE_MIN_Z),18,400);
+    _mapStaticCanvas = c;
+    return c;
+  }
   function drawMapOnCanvas(cvs,scale,zoom,showAll){
     const ctx=(cvs===mmCanvas?mmCtx:cvs.getContext('2d')),w=cvs.width,h=cvs.height; ctx.clearRect(0,0,w,h); ctx.fillStyle='#0d1526'; ctx.fillRect(0,0,w,h);
     ctx.save(); ctx.translate(w/2,h/2); if(!zoom)ctx.rotate(state.yaw);
     const toM=v=>v*scale;
-    ctx.fillStyle='#252f42';
-    [-96,0,96].forEach(o=>{ ctx.fillRect(toM(o-state.x)-toM(10),toM(-WORLD_HALF-state.z),toM(20),toM(WORLD_HALF*2)); ctx.fillRect(toM(-WORLD_HALF-state.x),toM(o-state.z)-toM(10),toM(WORLD_HALF*2),toM(20)); });
-    ctx.strokeStyle='#facc1566'; ctx.lineWidth=1.2; ctx.strokeRect(toM(-WORLD_HALF-state.x),toM(-WORLD_HALF-state.z),toM(WORLD_HALF*2),toM(WORLD_HALF*2));
-    ctx.fillStyle='#3f4d2d66'; ctx.fillRect(toM(BASE_MIN_X-state.x),toM(BASE_MIN_Z-state.z),toM(400),toM(400));
-    ctx.strokeStyle='#eab308aa'; ctx.lineWidth=1.4; ctx.strokeRect(toM(BASE_MIN_X-state.x),toM(BASE_MIN_Z-state.z),toM(400),toM(400));
-    ctx.fillStyle='#252f42';
-    ctx.fillRect(toM(BASE_MIN_X-state.x),toM(-9-state.z),toM(400),toM(18));
-    ctx.fillRect(toM(BASE_CX-9-state.x),toM(BASE_MIN_Z-state.z),toM(18),toM(400));
-    // [Stage A] Base armory marker removed
+    const sc = _getMapStaticCanvas();
+    ctx.drawImage(sc, toM(_MAP_OFF_MIN_X - state.x), toM(_MAP_OFF_MIN_Z - state.z), toM(sc.width), toM(sc.height));
     ctx.fillStyle='#38bdf8'; ctx.beginPath(); ctx.arc(toM(BASE_HELI_POS.x-state.x),toM(BASE_HELI_POS.z-state.z),4,0,Math.PI*2); ctx.fill();
-    // [Stage A] House, building, police, bank, and gun shop markers removed
     ctx.fillStyle='#a855f7';ctx.beginPath();ctx.arc(toM(MOD_POS.x-state.x),toM(MOD_POS.z-state.z),4.5,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(toM(SHOP_POS.x-state.x),toM(SHOP_POS.z-state.z),4.5,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#fde68a';ctx.beginPath();ctx.arc(toM(CAFE_POS.x-state.x),toM(CAFE_POS.z-state.z),4.5,0,Math.PI*2);ctx.fill();

@@ -66,7 +66,7 @@ function createCorduraTexture(hexBase) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         mesh.position.set(x, y, z);
         if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
-        mesh.castShadow = true;
+        mesh.castShadow = (w >= 0.16 && h >= 0.18);
         mesh.receiveShadow = true;
         group.add(mesh);
         return mesh;
@@ -182,10 +182,29 @@ function createCorduraTexture(hexBase) {
     military: { id: 'military', name: 'Military Vest (Olive)', color: '#5c6648', trim: '#383d32', price: 1600, fullHits: 5, halfHits: 20, maxHits: 25 }
   };
 
+  function disposeObject3D(obj) {
+    if (!obj || typeof obj.traverse !== 'function') return;
+    obj.traverse(ch => {
+      if (ch.geometry && !ch.geometry._vhShared && typeof ch.geometry.dispose === 'function') {
+        try { ch.geometry.dispose(); } catch (_) {}
+      }
+      if (ch.material) {
+        const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+        mats.forEach(m => {
+          if (m && !m._vhShared && typeof m.dispose === 'function') {
+            try { if (m.map && !m.map._vhShared) m.map.dispose(); m.dispose(); } catch (_) {}
+          }
+        });
+      }
+    });
+  }
   function removeBodyArmorFromPerson(personGroup) {
     if (!personGroup || !personGroup.userData || !personGroup.userData.torso) return;
     const old = personGroup.userData._armorObj;
-    if (old && old.group) personGroup.userData.torso.remove(old.group);
+    if (old && old.group) {
+      personGroup.userData.torso.remove(old.group);
+      disposeObject3D(old.group);
+    }
     personGroup.userData._armorObj = null;
     personGroup.userData._armorTier = null;
     personGroup.userData._armorHits = 0;

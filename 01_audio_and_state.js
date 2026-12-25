@@ -36,15 +36,20 @@
       this.sirenOsc.start(); this.sirenLfo.start();
     },
     setMuted(m) { this.muted=m; if(m&&this.ctx){this.engGain.gain.value=0;this.screechGain.gain.value=0;this.sirenGain.gain.value=0;} },
+    _noiseBuf: null,
     _noise(dur, freq, q, vol) {
       if(this.muted||!this.ctx)return;
-      const n=this.ctx.currentTime, sr=this.ctx.sampleRate, len=Math.max(1,Math.floor(sr*dur));
-      const b=this.ctx.createBuffer(1,len,sr), d=b.getChannelData(0);
-      for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,1.5);
-      const src=this.ctx.createBufferSource(); src.buffer=b;
+      const n=this.ctx.currentTime, sr=this.ctx.sampleRate;
+      if(!this._noiseBuf || this._noiseBuf.sampleRate !== sr){
+        const bufLen=Math.max(1,Math.floor(sr*1.0));
+        const b=this.ctx.createBuffer(1,bufLen,sr), d=b.getChannelData(0);
+        for(let i=0;i<bufLen;i++) d[i]=(Math.random()*2-1);
+        this._noiseBuf=b;
+      }
+      const src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf;
       const flt=this.ctx.createBiquadFilter(); flt.type='bandpass'; flt.frequency.value=freq; flt.Q.value=q;
       const g=this.ctx.createGain(); g.gain.setValueAtTime(vol,n); g.gain.exponentialRampToValueAtTime(0.001,n+dur);
-      src.connect(flt); flt.connect(g); g.connect(this.ctx.destination); src.start(n);
+      src.connect(flt); flt.connect(g); g.connect(this.ctx.destination); src.start(n,0,Math.min(dur,this._noiseBuf.duration)); src.stop(n+dur+0.02);
     },
     shot(id, vol=0.22) {
       if(this.muted||!this.ctx)return;

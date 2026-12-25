@@ -43,11 +43,17 @@
         if(c._homeX!==undefined){ c.x=c._homeX; c.y=c._homeY||0; c.z=c._homeZ; c.yaw=c._homeYaw||0; c.mesh.position.set(c.x,c.y,c.z); }
       }
     });
-    barricadeOfficers.forEach(u=>{ u.shootCd=1.2; });
+    barricadeOfficers.forEach(u=>{ u.shootCd=1.2; if(u.dead && u.mesh){ if(u.mesh.parent) u.mesh.parent.remove(u.mesh); if(typeof disposeObject3D==='function') disposeObject3D(u.mesh); } });
     playerGroup.rotation.set(0,state.yaw,0);
     vhReleaseAll(); baseAlerted=false; state.vehTrans=null; playerGroup.scale.set(1,1,1);
     state.reloading=false; $('reloadWrap').style.display='none';
     state.parachuteOpen=false; parachuteGroup.visible=false; state.obsAction=null; state._maxFallVy=0;
+    state._bikeCrashPhase=null; state._bikePickup=null; state._droppedWeapon=null;
+    state.heldCoffee=null; state.heldDonut=null; state.heldTray=null;
+    state.inCashRegister=false; state.inEspressoShop=false; state.inWallShop=false;
+    state.armorTier=0; state.armorHits=0; state.armorMaxHits=0;
+    if (typeof UtilityAI !== 'undefined' && UtilityAI.CrimeSystem) { UtilityAI.CrimeSystem.active = false; }
+    if (typeof closeModals === 'function') closeModals();
     $('wastedOverlay').classList.remove('open');
     setOnFootControlsVisible(true);
     updateHud();
@@ -75,7 +81,7 @@
   btnDr.addEventListener('touchend',()=>{touch.driftHeld=false;btnDr.classList.remove('active');});
   btnDr.addEventListener('mousedown',()=>{touch.driftHeld=true;btnDr.classList.add('active');});
   btnDr.addEventListener('mouseup',()=>{touch.driftHeld=false;btnDr.classList.remove('active');});
-  bindMultiTap('btnAim',()=>{if(state.inVehicle)return;state.aiming=!state.aiming;$('btnAim').classList.toggle('active',state.aiming);updateCrosshair();});
+  bindMultiTap('btnAim',()=>{if(state.dead||state.activeModal||state.inWallShop||state.inVehicle)return;state.aiming=!state.aiming;$('btnAim').classList.toggle('active',state.aiming);updateCrosshair();});
   bindMultiTap('btnReload',startReload);
   bindMultiTap('btnJump',()=>{if(!state.inVehicle){const gY=getGroundHeight(state.x,state.z,state.y);if(state.y<=gY+0.08){state.vy=7.8;state.stance='stand';syncStanceButtons();}else if(!state.parachuteOpen&&state.y>gY+4.5&&state.vy<-4.0){state.parachuteOpen=true;parachuteGroup.visible=true;AudioSys.chime();showToast('🪂 Parachute deployed!');}}});
   $('btnPrevWp').addEventListener('click',()=>{for(let i=1;i<=WEAPONS.length;i++){const p=(state.weaponIdx-i+WEAPONS.length)%WEAPONS.length;if(WEAPONS[p].owned){equipWeapon(p,true);break;}}});
@@ -88,7 +94,7 @@
   $('shopQuickBtn').addEventListener('click',()=>{AudioSys.init();missionEvent('open_shop');openWallShop();});
   $('ctxCar').addEventListener('click',()=>{const c=findBestEnterableVehicle();if(c)enterVehicle(c);});
   $('ctxNpc').addEventListener('click',()=>{if(isNearBrinksCollector()){openBrinksChat();return;}if(isNearCafeWorker()){openCafeWorkerChat();return;}const n=npcs.find(p=>!p.dead&&Math.hypot(p.x-state.x,p.z-state.z)<3.6);if(n)openNpcChat(n);});
-  $('ctxShop').addEventListener('click',()=>{ if(isNearEspresso()){openEspressoShop();}else{missionEvent('open_shop');openWallShop();} });
+  $('ctxShop').addEventListener('click',()=>{ if(isNearEspresso()){ if(canAccessCafeEspresso()) openEspressoShop(); }else{missionEvent('open_shop');openWallShop();} });
   $('ctxRegister').addEventListener('click',()=>{ if(isNearCashRegister()) openCashRegister(); });
   $('ctxMod').addEventListener('click',openModShop);
   $('ctxDoor').addEventListener('click',smartInteract);
@@ -213,27 +219,62 @@
     if(vehList) vehList.addEventListener('click', e=>{
       const b = e.target.closest('button[data-vidx]');
       if(!b) return;
-      const targetCar = vehicles[+b.dataset.vidx];
-      if(targetCar){
-        targetCar.dead = false;
-        targetCar.hp = targetCar.spec.maxHp;
-        targetCar._flipped = false; targetCar._rollVel = 0; targetCar._tumbling = false; targetCar._rollAccum = 0; targetCar._settleFace = 0; targetCar.roll = 0; targetCar._rollLift = 0;
-        if(targetCar.chassis){ targetCar.chassis.rotation.x = 0; targetCar.chassis.rotation.z = 0; }
-        targetCar.mesh.rotation.z = 0;
-        if(targetCar._origColor!==undefined && targetCar._origColor!==null && targetCar.body && targetCar.body.material && targetCar.body.material.color){
-          targetCar.body.material.color.setHex(targetCar._origColor);
-        }
+      const protoCar = vehicles[+b.dataset.vidx];
+      if(protoCar && protoCar.spec){
         const spX = state.x - Math.sin(state.yaw) * 5.5;
         const spZ = state.z - Math.cos(state.yaw) * 5.5;
         const safeSp = resolveCol(spX, spZ, 2.2, state.y);
-        targetCar.x = safeSp.x;
-        targetCar.z = safeSp.z;
-        targetCar.y = getGroundHeight(safeSp.x, safeSp.z, state.y);
-        targetCar.yaw = state.yaw;
-        targetCar.vx = targetCar.vz = targetCar.vy = 0;
-        targetCar.mesh.position.set(targetCar.x, targetCar.y, targetCar.z);
-        enterVehicle(targetCar);
-        showToast(`Spawned ${targetCar.spec.name}`);
+        const spY = getGroundHeight(safeSp.x, safeSp.z, state.y);
+        let spawnedCar = null;
+        const specClone = { ...protoCar.spec };
+        const isHeavyUnique = (protoCar.vehType === 'chopper' || protoCar.vehType === 'tank' || protoCar.vehType === 'apc');
+        try {
+          if (!isHeavyUnique && typeof isTwoWheeler === 'function' && isTwoWheeler(protoCar) && typeof createTwoWheelerMesh === 'function') {
+            const built = createTwoWheelerMesh(specClone);
+            built.g.position.set(safeSp.x, spY, safeSp.z);
+            built.g.rotation.y = state.yaw;
+            scene.add(built.g);
+            spawnedCar = {
+              spec: specClone, mesh: built.g, chassis: built.chassis, body: built.body,
+              wheels: built.wheels, steerPivot: built.steerPivot, dashBar: built.dashBar,
+              blMat: built.blMat, vehType: protoCar.vehType,
+              x: safeSp.x, z: safeSp.z, y: spY, yaw: state.yaw, vx: 0, vz: 0, vy: 0,
+              speed: 0, steer: 0, roll: 0, pitch: 0, _prevVf: 0, drifting: false,
+              hp: specClone.maxHp || 160, dead: false, respawnTimer: 0,
+              isTraffic: false, isPolice: false, isMilitary: false, _devSpawned: true, _wreckShown: false
+            };
+            vehicles.push(spawnedCar);
+          } else if (!isHeavyUnique && typeof createCarMesh === 'function') {
+            const built = createCarMesh(specClone, !!protoCar.isPolice);
+            built.g.position.set(safeSp.x, spY, safeSp.z);
+            built.g.rotation.y = state.yaw;
+            scene.add(built.g);
+            spawnedCar = {
+              spec: specClone, mesh: built.g, chassis: built.chassis, body: built.body,
+              wheels: built.wheels, blMat: built.blMat, redBar: built.redBar, blueBar: built.blueBar,
+              x: safeSp.x, z: safeSp.z, y: spY, yaw: state.yaw, vx: 0, vz: 0, vy: 0,
+              speed: 0, steer: 0, roll: 0, pitch: 0, _prevVf: 0, drifting: false,
+              hp: specClone.maxHp || 240, dead: false, respawnTimer: 0,
+              isTraffic: false, isPolice: !!protoCar.isPolice, isMilitary: !!protoCar.isMilitary,
+              _origColor: specClone.color, _devSpawned: true, _wreckShown: false
+            };
+            vehicles.push(spawnedCar);
+          }
+        } catch (_) { spawnedCar = null; }
+        if (!spawnedCar) {
+          // Fallback for unique military vehicles (chopper/tank/apc)
+          protoCar.dead = false;
+          protoCar.hp = protoCar.spec.maxHp;
+          protoCar._flipped = false; protoCar._rollVel = 0; protoCar._tumbling = false; protoCar._rollAccum = 0; protoCar._settleFace = 0; protoCar.roll = 0; protoCar._rollLift = 0;
+          if(protoCar.chassis){ protoCar.chassis.rotation.x = 0; protoCar.chassis.rotation.z = 0; }
+          protoCar.mesh.rotation.z = 0;
+          protoCar.x = safeSp.x; protoCar.z = safeSp.z; protoCar.y = spY; protoCar.yaw = state.yaw;
+          protoCar.vx = protoCar.vz = protoCar.vy = 0;
+          protoCar.mesh.position.set(protoCar.x, protoCar.y, protoCar.z);
+          spawnedCar = protoCar;
+        }
+        enterVehicle(spawnedCar);
+        showToast(`Spawned ${spawnedCar.spec.name}`);
       }
       devMenu.classList.remove('open');
       $('vhMenu').classList.remove('open');
@@ -529,6 +570,7 @@
   })();
 
   $('vhReset').onclick=()=>{localStorage.removeItem('vh3d_save_v4');localStorage.removeItem('vh3d_save_v3');localStorage.removeItem('vh3d_saved_car_v1');location.reload();};
+  if($('vhResetSettings')) $('vhResetSettings').onclick=()=>{Object.keys(localStorage).forEach(k=>{if(k.startsWith('vh_'))localStorage.removeItem(k);});location.reload();};
   $('minimap').onclick=()=>{drawMapOnCanvas($('vhBig'),1.32,true,true);$('vhMap').classList.add('open');};
   $('vhMapClose').onclick=()=>$('vhMap').classList.remove('open');
   function syncViewportSize(){
@@ -615,7 +657,13 @@
   let _lastLvKey = '';
   function syncVhLv() {
     if (!vhLvEl) return;
-    const pct = Math.round(Math.min(100, (state.cash % 1000) / 10));
+    let doneCount = 0;
+    if (typeof missionDoneMask === 'number') {
+      let m = missionDoneMask;
+      while (m) { doneCount += (m & 1); m >>= 1; }
+    }
+    window._vhLevel = 1 + Math.floor(Math.max(0, state.cash || 0) / 1000) + doneCount;
+    const pct = Math.round(Math.min(100, (Math.max(0, state.cash || 0) % 1000) / 10));
     const key = window._vhLevel + ':' + pct;
     if (key === _lastLvKey) return;
     _lastLvKey = key;
@@ -662,9 +710,12 @@
     if(gain!==0){ vhMoney.textContent=(gain>0?'+$':'-$')+Math.abs(gain).toLocaleString(); vhMoney.style.color=gain>0?'#4ade80':'#f87171'; vhMoney.style.opacity=1; clearTimeout(vhMoneyT); vhMoneyT=setTimeout(()=>vhMoney.style.opacity=0,900); }
     if(state.hp<vhP.hp-0.5 && navigator.vibrate) navigator.vibrate(state.hp<=0?220:35);
     vhP.hp=state.hp;
-    const m=getActiveMission();
-    const _dTxt = m ? 'Distance: '+Math.round(Math.hypot(m.target[0]-state.x,m.target[1]-state.z))+' m' : '';
-    if (_dTxt !== vhP._lastDistTxt) { vhP._lastDistTxt = _dTxt; vhDist.textContent = _dTxt; }
+    const _mb = $('missionBox');
+    if (_mb && _mb.offsetParent !== null) {
+      const m=getActiveMission();
+      const _dTxt = m ? 'Distance: '+Math.round(Math.hypot(m.target[0]-state.x,m.target[1]-state.z))+' m' : '';
+      if (_dTxt !== vhP._lastDistTxt) { vhP._lastDistTxt = _dTxt; vhDist.textContent = _dTxt; }
+    }
   }
 
   function vhPaused(){
@@ -703,6 +754,30 @@
     $('btnWpAttachDown').addEventListener('click', () => {
       const wp = WEAPONS[state.weaponIdx];
       if (!wp || wp.id === 'fists') { showToast('No attachments for fists.'); return; }
+      if (wp.id === 'pistol') {
+        const ownedLaser = !!(state.pistolAttachments && state.pistolAttachments.laser);
+        const ownedLight = !!(state.pistolAttachments && state.pistolAttachments.light);
+        const validModes = [0];
+        if (ownedLaser) validModes.push(1);
+        if (ownedLight) validModes.push(2);
+        if (validModes.length === 1) { showToast('Buy pistol attachments at the Gun Shop first.'); return; }
+        if (!state.weaponAttachments) state.weaponAttachments = {};
+        if (!state.weaponAttachments.pistol) state.weaponAttachments.pistol = { mode: 0, laser: false, light: false, scope: false };
+        const att = state.weaponAttachments.pistol;
+        const curIdx = validModes.indexOf(att.mode);
+        att.mode = validModes[(curIdx + 1) % validModes.length];
+        att.laser = (att.mode === 1);
+        att.light = (att.mode === 2);
+        att.scope = false;
+        if (typeof applyPistolAttachmentVisibility === 'function') {
+          if (typeof wp1pMesh !== 'undefined' && wp1pMesh) applyPistolAttachmentVisibility(wp1pMesh, att.laser, att.light);
+          if (typeof wp3pMesh !== 'undefined' && wp3pMesh) applyPistolAttachmentVisibility(wp3pMesh, att.laser, att.light);
+        }
+        const names = ['No Attachment', 'Red Laser', 'Tactical Light', 'Sight'];
+        if (typeof AudioSys !== 'undefined') AudioSys.hit();
+        showToast(`${wp.name}: ${names[att.mode]}`);
+        return;
+      }
       if (!state.weaponAttachments) state.weaponAttachments = {};
       if (!state.weaponAttachments[wp.id]) state.weaponAttachments[wp.id] = { mode: 0, laser: false, light: false, scope: false };
       const att = state.weaponAttachments[wp.id];
@@ -710,10 +785,6 @@
       att.laser = (att.mode === 1);
       att.light = (att.mode === 2);
       att.scope = (att.mode === 3);
-      if (wp.id === 'pistol' && state.pistolAttachments) {
-        state.pistolAttachments.laser = att.laser;
-        state.pistolAttachments.light = att.light;
-      }
       const names = ['No Attachment', 'Red Laser', 'Tactical Light', 'Sight'];
       if (typeof AudioSys !== 'undefined') AudioSys.hit();
       showToast(`${wp.name}: ${names[att.mode]}`);

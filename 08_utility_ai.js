@@ -781,6 +781,7 @@
     // =====================================================================
     let _lastRadioUiT = -999;
     function pushRadioFeed(msg, kind = 'info') {
+      return; // Police radio popup messages disabled
       if (typeof document === 'undefined') return;
       const now = (typeof totT === 'number') ? totT : 0;
       if (now - _lastRadioUiT < (CFG.radio ? CFG.radio.uiCooldownSec : 2.4) && kind !== 'urgent') return;
@@ -943,6 +944,7 @@
       },
 
       tick(dt) {
+        if (!this.deliveries.length && !this.reports.length) return;
         const now = (typeof totT === 'number') ? totT : 0;
         const rcfg = CFG.radio;
 
@@ -2577,7 +2579,22 @@
       d._ramRevDist = 0;
       d._ramStartX = 0; d._ramStartZ = 0;
       v.driver = d;
-      v._tSpd = (typeof v._tSpd === 'number') ? v._tSpd : 10.5;
+      // Personality & Mass Driving Profile (Stage A: connects UtilityAI traits directly to vehicle feel)
+      const _mass = (v.spec && v.spec.mass) ? v.spec.mass : 1450;
+      const _massF = Math.max(0.55, Math.min(1.45, 1450 / _mass));
+      const _tN = Math.max(0, Math.min(1, (d.temper || 5) / 10));
+      const _eN = Math.max(0, Math.min(1, ((d.empathy === undefined ? 5 : d.empathy) / 10)));
+      const _cN = Math.max(0, Math.min(1, (d.courage || 5) / 10));
+      v._drvMassF = _massF;
+      v._drvCruise = 8.2 + _tN * 4.8 + (_cN - 0.5) * 1.2;
+      v._drvAccel = (1.6 + _tN * 1.8) * _massF;
+      v._drvBrake = (4.6 + _eN * 2.4) * (0.75 + _massF * 0.25);
+      v._drvLookDist = 9.0 + _eN * 5.0 - _tN * 1.8;
+      v._drvYieldWait = 1.6 + _eN * 2.2 - _tN * 0.8;
+      v._drvPitch = 0;
+      v._drvRoll = 0;
+      v._prevTSpd = (typeof v._tSpd === 'number') ? v._tSpd : v._drvCruise;
+      v._tSpd = (typeof v._tSpd === 'number') ? v._tSpd : v._drvCruise;
       v._turnCooldown = 0;
       v._roadCoord = (v.laneAxis === 'z')
         ? (INTER_COORDS.reduce((b, c) => Math.abs(v.x - c) < Math.abs(v.x - b) ? c : b, 0))
@@ -2752,11 +2769,11 @@
       // Exact position along current road axis relative to target intersection center
       const ixDistAhead = (v.laneAxis === 'x' ? (wpNode[0] - v.x) * fwdX : (wpNode[1] - v.z) * fwdZ);
 
-      // Cleanly pick the next ADJACENT orthogonal road segment when reaching the intersection center!
-      if (ixDistAhead <= 2.5) {
+      // Stage B: Smooth quadratic Bezier intersection turn (no teleport snap onto the new lane!)
+      if (!v._turnCurve && ixDistAhead <= 9.5) {
         const ix = wpNode[0], iz = wpNode[1];
         const prevX = v._segFrom[0], prevZ = v._segFrom[1];
-        // Collect all valid orthogonal neighbors (distance === 96)
+        const prevAxis = v.laneAxis, prevDir = v.laneDir;
         const neighbors = [];
         for (let d = 0; d < 4; d++) {
           const dx = d === 0 ? 96 : (d === 1 ? -96 : 0);
@@ -2765,10 +2782,8 @@
           if (Math.abs(nx) > 96 || Math.abs(nz) > 96) continue;
           neighbors.push({ x: nx, z: nz, axis: dx !== 0 ? 'x' : 'z', dir: dx !== 0 ? (dx > 0 ? 1 : -1) : (dz > 0 ? 1 : -1) });
         }
-        // Prefer NOT doing an immediate U-turn back to _segFrom
         const nonBack = neighbors.filter(nb => !(nb.x === prevX && nb.z === prevZ));
         const pool = nonBack.length > 0 ? nonBack : neighbors;
-        // Use unified pickIntersectionTurn helper constrained to valid orthogonal neighbors
         const preferredTurn = pickIntersectionTurn(v, ix, iz);
         const pick = pool.find(nb => nb.axis === preferredTurn.axis && nb.dir === preferredTurn.dir)
           || pool[Math.floor(Math.random() * pool.length)];
@@ -2780,10 +2795,22 @@
         v._roadCoord = (pick.axis === 'z') ? ix : iz;
         fwdX = v.laneAxis === 'x' ? v.laneDir : 0;
         fwdZ = v.laneAxis === 'z' ? v.laneDir : 0;
-        // Place squarely on the right-hand lane entry side of the new road (prevents corner clipping!)
         const entryOff = laneCenterOffset(v.laneAxis, v.laneDir);
-        if (v.laneAxis === 'z') { v.x = v._roadCoord + entryOff; v.z = iz + v.laneDir * 3.0; }
-        else { v.z = v._roadCoord + entryOff; v.x = ix + v.laneDir * 3.0; }
+        const isStraight = (pick.axis === prevAxis && pick.dir === prevDir);
+        if (!isStraight) {
+          // Exit anchor 9.5m past intersection center squarely on the new right-hand lane
+          const p2x = (v.laneAxis === 'z') ? (v._roadCoord + entryOff) : (ix + v.laneDir * 9.5);
+          const p2z = (v.laneAxis === 'z') ? (iz + v.laneDir * 9.5) : (v._roadCoord + entryOff);
+          // Control point sits at the natural intersection corner where incoming & outgoing lane lines meet
+          const cx = (prevAxis === 'z') ? v.x : p2x;
+          const cz = (prevAxis === 'x') ? v.z : p2z;
+          const estLen = Math.max(8.0, 0.55 * (Math.hypot(cx - v.x, cz - v.z) + Math.hypot(p2x - cx, p2z - cz)) + 0.45 * Math.hypot(p2x - v.x, p2z - v.z));
+          v._turnCurve = { p0x: v.x, p0z: v.z, cx, cz, p2x, p2z, t: 0, len: estLen };
+          v._turning = true;
+        } else {
+          v._turnCurve = null;
+          v._turning = null;
+        }
         v._yieldWait = 0;
       }
 
@@ -2815,7 +2842,7 @@
         if (yieldStop) {
           v._yieldWait = (v._yieldWait || 0) + dt;
           const myIdx = (v._vehIdx !== undefined ? v._vehIdx : (v._vehIdx = Math.max(0, vehicles.indexOf(v))));
-          if (v._yieldWait > 2.6 + (myIdx % 4) * 0.4) { yieldStop = false; v._yieldWait = 0; }
+          if (v._yieldWait > (v._drvYieldWait || 2.6) + (myIdx % 4) * 0.35) { yieldStop = false; v._yieldWait = 0; }
         } else {
           v._yieldWait = 0;
         }
@@ -2830,7 +2857,7 @@
       const rightVecX = -fwdZ, rightVecZ = fwdX;
       const baseLaneOff = laneCenterOffset(v.laneAxis, v.laneDir);
       const baseLaneCoord = v._roadCoord + baseLaneOff;
-      const lookDist = (act === 'FLEE' || v._panicTimer > 0) ? 12.5 : 11.5;
+      const lookDist = (act === 'FLEE' || v._panicTimer > 0) ? Math.max(10.0, (v._drvLookDist || 11.5) * 1.08) : (v._drvLookDist || 11.5);
 
       // Helper: compute a safe lateral bypass shift that stays INSIDE road width (±8.4m from road center)
       const calcBypassShift = (obsX, obsZ, clearance) => {
@@ -2925,36 +2952,121 @@
       const isDirectHitPanic = (v._panicLevel === 2 && v._panicTimer > 0);
       const isNearShotPanic = (!isDirectHitPanic && (act === 'FLEE' || v._panicTimer > 0));
       const maxCarSpd = Math.max(28.0, (v.spec && v.spec.maxSpeed) || 34.0);
+      const _drvC = v._drvCruise || 10.5;
+      const _drvM = v._drvMassF || 1.0;
       const baseCruise = isDirectHitPanic
         ? (v._turning ? 16.0 : maxCarSpd)
-        : (isNearShotPanic ? (v._turning ? 11.0 : 18.5) : (v._turning ? 6.8 : 10.5));
+        : (isNearShotPanic ? (v._turning ? 11.0 : 18.5) : (v._turning ? Math.max(5.5, _drvC * 0.65) : _drvC));
       const calmBypassSpd = isDirectHitPanic ? 12.0 : (isNearShotPanic ? 8.5 : 4.6);
       const targetTSpd = blockedAhead ? 0 : (bypassActive || Math.abs(v._detourOff) > 0.45 ? Math.min(baseCruise, calmBypassSpd) : baseCruise);
-      const accelRate = blockedAhead ? 7.2 : (isDirectHitPanic ? 5.8 : (isNearShotPanic ? 3.8 : (bypassActive ? 2.0 : 2.6)));
+      const accelRate = blockedAhead
+        ? (v._drvBrake || 6.2)
+        : (isDirectHitPanic ? (4.8 * _drvM) : (isNearShotPanic ? (3.2 * _drvM) : (bypassActive ? (1.8 * _drvM) : (v._drvAccel || 2.6))));
+      const _prevTSpd = v._tSpd;
       v._tSpd += (targetTSpd - v._tSpd) * Math.min(1, dt * accelRate);
+      const _longAccel = (v._tSpd - _prevTSpd) / Math.max(0.016, dt);
       if (v.blMat && v.blMat.color) v.blMat.color.setHex(blockedAhead ? 0xff1e1e : (bypassActive ? 0xf59e0b : 0x7f1d1d));
 
-      const moveX = (fwdX * v._tSpd + (v.laneAxis === 'z' ? latErr * 1.55 : 0)) * dt;
-      const moveZ = (fwdZ * v._tSpd + (v.laneAxis === 'x' ? latErr * 1.55 : 0)) * dt;
-      const col = resolveCol(v.x + moveX, v.z + moveZ, 1.8, 0);
-      if (col.hit) {
-        // Stay squarely on the current road lane (never jump diagonally onto sidewalks/buildings!)
-        const _lc = v._roadCoord + laneCenterOffset(v.laneAxis, v.laneDir);
-        if (v.laneAxis === 'z') v.x += (_lc - v.x) * 0.45;
-        else v.z += (_lc - v.z) * 0.45;
-        v._tSpd = 0;
+      // Don't fight active crash drift-spin rotation
+      const _inCrashSpin = ((v._pushedTimer || 0) > 0.1 || Math.abs(v._spinVel || 0) > 0.08);
+      let steerDirX = fwdX, steerDirZ = fwdZ;
+      if (v._turnCurve && !_inCrashSpin) {
+        const tc = v._turnCurve;
+        tc.t = Math.min(1, tc.t + (v._tSpd * dt) / Math.max(4.0, tc.len));
+        const u = 1 - tc.t;
+        const nextX = u * u * tc.p0x + 2 * u * tc.t * tc.cx + tc.t * tc.t * tc.p2x;
+        const nextZ = u * u * tc.p0z + 2 * u * tc.t * tc.cz + tc.t * tc.t * tc.p2z;
+        const tanX = 2 * u * (tc.cx - tc.p0x) + 2 * tc.t * (tc.p2x - tc.cx);
+        const tanZ = 2 * u * (tc.cz - tc.p0z) + 2 * tc.t * (tc.p2z - tc.cz);
+        const tanLen = Math.hypot(tanX, tanZ);
+        if (tanLen > 0.05) { steerDirX = tanX / tanLen; steerDirZ = tanZ / tanLen; }
+        const col = resolveCol(nextX, nextZ, 1.8, 0);
+        if (col.hit) {
+          v._tSpd = 0;
+          v.vx = 0;
+          v.vz = 0;
+        } else {
+          v.vx = (col.x - v.x) / Math.max(0.016, dt);
+          v.vz = (col.z - v.z) / Math.max(0.016, dt);
+          v.speed = Math.hypot(v.vx, v.vz);
+          v.x = col.x; v.z = col.z;
+        }
+        if (tc.t >= 1) {
+          v._turnCurve = null;
+          v._turning = null;
+        }
       } else {
-        v.x = col.x; v.z = col.z;
+        if (_inCrashSpin) {
+          v._turnCurve = null;
+          v._turning = null;
+        } else {
+          // Stage C: Real vx/vz velocity-vector propulsion with directional tire grip & momentum
+          const desVx = fwdX * v._tSpd + (v.laneAxis === 'z' ? latErr * 1.55 : 0);
+          const desVz = fwdZ * v._tSpd + (v.laneAxis === 'x' ? latErr * 1.55 : 0);
+          const _curYaw = v.yaw || 0;
+          const _cFx = -Math.sin(_curYaw), _cFz = -Math.cos(_curYaw);
+          const _cRx = _cFz, _cRz = -_cFx;
+
+          if (typeof v.vx !== 'number') v.vx = desVx;
+          if (typeof v.vz !== 'number') v.vz = desVz;
+
+          const _fwdCur = v.vx * _cFx + v.vz * _cFz;
+          const _latCur = v.vx * _cRx + v.vz * _cRz;
+          const _fwdDes = desVx * _cFx + desVz * _cFz;
+          const _latDes = desVx * _cRx + desVz * _cRz;
+
+          // Heavy cars respond slightly slower longitudinally; tire grip resists sideways slip
+          const _longGain = Math.min(1, dt * (blockedAhead ? (v._drvBrake || 6.2) : (2.8 + (v._drvMassF || 1.0) * 1.9)));
+          const _tireGrip = (isDirectHitPanic || isNearShotPanic) ? 3.8 : 6.2;
+          const _latGain = Math.min(1, dt * _tireGrip);
+
+          const _newFwd = _fwdCur + (_fwdDes - _fwdCur) * _longGain;
+          const _newLat = _latCur + (_latDes - _latCur) * _latGain;
+          v.vx = _cFx * _newFwd + _cRx * _newLat;
+          v.vz = _cFz * _newFwd + _cRz * _newLat;
+
+          const col = resolveCol(v.x + v.vx * dt, v.z + v.vz * dt, 1.8, 0);
+          if (col.hit) {
+            const _lc = v._roadCoord + laneCenterOffset(v.laneAxis, v.laneDir);
+            if (v.laneAxis === 'z') v.x += (_lc - v.x) * 0.45;
+            else v.z += (_lc - v.z) * 0.45;
+            v.vx *= -0.15;
+            v.vz *= -0.15;
+            v._tSpd = 0;
+          } else {
+            v.x = col.x; v.z = col.z;
+          }
+          v.speed = Math.hypot(v.vx, v.vz);
+        }
       }
 
-      const targetYaw = Math.atan2(-fwdX, -fwdZ);
-      let yDiff = targetYaw - v.yaw;
-      while (yDiff > Math.PI) yDiff -= Math.PI * 2;
-      while (yDiff < -Math.PI) yDiff += Math.PI * 2;
-      v.yaw += yDiff * Math.min(1, dt * 6.0);
+      const _oldYaw = v.yaw || 0;
+      if (!_inCrashSpin) {
+        const targetYaw = Math.atan2(-steerDirX, -steerDirZ);
+        let yDiff = targetYaw - v.yaw;
+        while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+        while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+        const _turnRate = 3.2 + (v._drvMassF || 1.0) * 2.2;
+        v.yaw += yDiff * Math.min(1, dt * _turnRate);
+      }
+      let _dYaw = (v.yaw || 0) - _oldYaw;
+      while (_dYaw > Math.PI) _dYaw -= Math.PI * 2;
+      while (_dYaw < -Math.PI) _dYaw += Math.PI * 2;
+      const _yawRate = _dYaw / Math.max(0.016, dt);
 
-      v.mesh.position.set(v.x, 0, v.z);
+      // Weighty chassis suspension tilt (pitch on accel/brake, roll on cornering)
+      const _weightInv = 1 / Math.max(0.55, v._drvMassF || 1.0);
+      const _tgtPitch = Math.max(-0.075, Math.min(0.075, _longAccel * 0.0042 * _weightInv));
+      const _tgtRoll = Math.max(-0.09, Math.min(0.09, -_yawRate * v._tSpd * 0.0028 * _weightInv));
+      v._drvPitch = (v._drvPitch || 0) + (_tgtPitch - (v._drvPitch || 0)) * Math.min(1, dt * 6.5);
+      v._drvRoll = (v._drvRoll || 0) + (_tgtRoll - (v._drvRoll || 0)) * Math.min(1, dt * 6.5);
+
+      v.mesh.position.set(v.x, (v._rollLift || 0), v.z);
       v.mesh.rotation.y = v.yaw;
+      if (!v._flipped && Math.abs(v._rollVel || 0) < 0.05) {
+        v.mesh.rotation.x = v._drvPitch;
+        v.mesh.rotation.z = v._drvRoll;
+      }
       if (v.mesh.visible && dToPlayer < 110) v.wheels.forEach(w => w.children[0].rotation.x -= v._tSpd * dt * 2);
     }
 
@@ -3589,8 +3701,9 @@
     // Analytic 2-Bone IK Solver
     const _vSh = new THREE.Vector3(), _vLoc = new THREE.Vector3(), _qInv = new THREE.Quaternion();
     const _dir = new THREE.Vector3(), _bDir = new THREE.Vector3(), _uAx = new THREE.Vector3();
-    const _mBas = new THREE.Matrix4(), _qUp = new THREE.Quaternion(), _qFo = new THREE.Quaternion();
+    const _mBas = new THREE.Matrix4(), _qUp = new THREE.Quaternion(), _qFo = new THREE.Quaternion(), _qUpInv = new THREE.Quaternion();
     const _yDown = new THREE.Vector3(0, -1, 0);
+    const _ikElbowRel = new THREE.Vector3(), _ikUpDir = new THREE.Vector3(), _ikXHint = new THREE.Vector3(), _ikZHint = new THREE.Vector3(), _ikUpNeg = new THREE.Vector3(), _ikForeDir = new THREE.Vector3();
     function solveArmIK(armObj, parentTorso, targetWorld, poleWorld) {
       const L1 = 0.27, L2 = 0.26;
       parentTorso.updateWorldMatrix(true, false);
@@ -3606,16 +3719,18 @@
       _uAx.copy(_bDir).addScaledVector(_dir, -_bDir.dot(_dir));
       if (_uAx.lengthSq() < 0.0001) _uAx.set(0, -1, 0);
       _uAx.normalize();
-      const elbowRel = _dir.clone().multiplyScalar(L1 * cosA).addScaledVector(_uAx, L1 * sinA);
-      const upDir = elbowRel.clone().normalize();
-      const xHint = _uAx.clone().cross(upDir).normalize();
-      const zHint = upDir.clone().cross(xHint).normalize();
-      _mBas.makeBasis(xHint, upDir.clone().negate(), zHint);
+      _ikElbowRel.copy(_dir).multiplyScalar(L1 * cosA).addScaledVector(_uAx, L1 * sinA);
+      _ikUpDir.copy(_ikElbowRel).normalize();
+      _ikXHint.copy(_uAx).cross(_ikUpDir).normalize();
+      _ikZHint.copy(_ikUpDir).cross(_ikXHint).normalize();
+      _ikUpNeg.copy(_ikUpDir).negate();
+      _mBas.makeBasis(_ikXHint, _ikUpNeg, _ikZHint);
       _qUp.setFromRotationMatrix(_mBas);
       armObj.shoulder.quaternion.copy(_qUp);
-      const foreDir = _dir.clone().multiplyScalar(dist).sub(elbowRel).normalize();
-      foreDir.applyQuaternion(_qUp.clone().invert()).normalize();
-      _qFo.setFromUnitVectors(_yDown, foreDir);
+      _ikForeDir.copy(_dir).multiplyScalar(dist).sub(_ikElbowRel).normalize();
+      _qUpInv.copy(_qUp).invert();
+      _ikForeDir.applyQuaternion(_qUpInv).normalize();
+      _qFo.setFromUnitVectors(_yDown, _ikForeDir);
       armObj.elbow.quaternion.copy(_qFo);
     }
 
@@ -3625,6 +3740,8 @@
   const _arTgtW = new THREE.Vector3(), _arHandRW = new THREE.Vector3(), _arSupW = new THREE.Vector3();
   const _arInvQ = new THREE.Quaternion(), _arPos = new THREE.Vector3(), _arQuat = new THREE.Quaternion();
   const _arUp = new THREE.Vector3(0, 1, 0);
+  const _arWeldW = new THREE.Vector3(), _arButtOffW = new THREE.Vector3(), _arGripOff = new THREE.Vector3();
+  const _arPoleR = new THREE.Vector3(), _arPoleL = new THREE.Vector3(), _arLPos = new THREE.Vector3();
   const _arLv = (v, arr, a) => { v.x += (arr[0] - v.x) * a; v.y += (arr[1] - v.y) * a; v.z += (arr[2] - v.z) * a; };
 
   function applyRiflePose(group, wpHolder, wpId, rs, dt, opts) {
@@ -3685,18 +3802,18 @@
     group.localToWorld(_arTgtW);
 
     if (def.buttWeldLocal && meta.buttLocal) {
-      const weldW = new THREE.Vector3(...def.buttWeldLocal);
-      u.torso.localToWorld(weldW);
-      weldW.y += breath * 0.45;
-      _arLookM.lookAt(weldW, _arTgtW, _arUp);
+      _arWeldW.set(def.buttWeldLocal[0], def.buttWeldLocal[1], def.buttWeldLocal[2]);
+      u.torso.localToWorld(_arWeldW);
+      _arWeldW.y += breath * 0.45;
+      _arLookM.lookAt(_arWeldW, _arTgtW, _arUp);
       _arGQ.setFromRotationMatrix(_arLookM);
       _arRE.set(rImp * meta.recoilLift * 0.72, 0, 0);
       _arRQ.setFromEuler(_arRE);
       _arQuat.copy(_arGQ).multiply(_arRQ);
-      const buttOffW = new THREE.Vector3(...meta.buttLocal).multiplyScalar(meta.scale).applyQuaternion(_arQuat);
-      _arPos.copy(weldW).sub(buttOffW);
-      const gripWOff = new THREE.Vector3(...meta.gripOff).multiplyScalar(meta.scale).applyQuaternion(_arQuat);
-      _arHandRW.copy(_arPos).add(gripWOff);
+      _arButtOffW.set(meta.buttLocal[0], meta.buttLocal[1], meta.buttLocal[2]).multiplyScalar(meta.scale).applyQuaternion(_arQuat);
+      _arPos.copy(_arWeldW).sub(_arButtOffW);
+      _arGripOff.set(meta.gripOff[0], meta.gripOff[1], meta.gripOff[2]).multiplyScalar(meta.scale).applyQuaternion(_arQuat);
+      _arHandRW.copy(_arPos).add(_arGripOff);
     } else {
       _arHandRW.copy(c.handR);
       _arHandRW.y += breath * 0.6 + rImp * 0.025 * meta.recoilKick;
@@ -3707,21 +3824,21 @@
       _arRE.set(rImp * meta.recoilLift, 0, aim === 'ready' && wpId === 'pistol' ? -0.14 : 0);
       _arRQ.setFromEuler(_arRE);
       _arQuat.copy(_arGQ).multiply(_arRQ);
-      const gripVec = new THREE.Vector3(...meta.gripOff).multiplyScalar(meta.scale).applyQuaternion(_arQuat);
-      _arPos.copy(_arHandRW).sub(gripVec);
+      _arGripOff.set(meta.gripOff[0], meta.gripOff[1], meta.gripOff[2]).multiplyScalar(meta.scale).applyQuaternion(_arQuat);
+      _arPos.copy(_arHandRW).sub(_arGripOff);
     }
 
-    const poleR = stance === 'prone' ? new THREE.Vector3(0.85, -0.55, 0.35) : new THREE.Vector3(0.72, -0.78, 0.18);
-    poleR.applyQuaternion(group.quaternion);
-    solveArmIK({ shoulder: u.shoulderR, elbow: u.elbowR }, u.torso, _arHandRW, poleR);
+    if (stance === 'prone') _arPoleR.set(0.85, -0.55, 0.35); else _arPoleR.set(0.72, -0.78, 0.18);
+    _arPoleR.applyQuaternion(group.quaternion);
+    solveArmIK({ shoulder: u.shoulderR, elbow: u.elbowR }, u.torso, _arHandRW, _arPoleR);
 
     if (def.twoHanded) {
       const pumpSlide = (wpId === 'shotgun') ? Math.sin(Math.min(1, rImp) * Math.PI) * 0.115 : 0;
       _arSupW.set(meta.supportOff[0], meta.supportOff[1], meta.supportOff[2] + pumpSlide)
         .multiplyScalar(meta.scale).applyQuaternion(_arQuat).add(_arPos);
-      const poleL = stance === 'prone' ? new THREE.Vector3(-0.85, -0.55, 0.35) : new THREE.Vector3(-0.48, -0.82, 0.22);
-      poleL.applyQuaternion(group.quaternion);
-      solveArmIK({ shoulder: u.shoulderL, elbow: u.elbowL }, u.torso, _arSupW, poleL);
+      if (stance === 'prone') _arPoleL.set(-0.85, -0.55, 0.35); else _arPoleL.set(-0.48, -0.82, 0.22);
+      _arPoleL.applyQuaternion(group.quaternion);
+      solveArmIK({ shoulder: u.shoulderL, elbow: u.elbowL }, u.torso, _arSupW, _arPoleL);
     } else {
       _arLv(c.armLS, def.armLFree.s, alpha); _arLv(c.armLE, def.armLFree.e, alpha);
       u.shoulderL.rotation.set(c.armLS.x + breath * 0.5, c.armLS.y, c.armLS.z);
@@ -3730,9 +3847,9 @@
 
     if (wpHolder) {
       group.updateMatrixWorld(true);
-      const lPos = _arPos.clone();
-      u.handR.worldToLocal(lPos);
-      wpHolder.position.copy(lPos);
+      _arLPos.copy(_arPos);
+      u.handR.worldToLocal(_arLPos);
+      wpHolder.position.copy(_arLPos);
       u.handR.getWorldQuaternion(_arInvQ).invert().multiply(_arQuat);
       wpHolder.quaternion.copy(_arInvQ);
       // Animate mechanical parts on the held weapon

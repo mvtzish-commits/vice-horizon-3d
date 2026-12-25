@@ -5,21 +5,29 @@
       const g = new THREE.Group();
       const id = (wp && wp.id) || 'pistol';
 
-      const gunSteel = new THREE.MeshStandardMaterial({ color: 0x262e3a, metalness: 0.86, roughness: 0.28, bumpMap: TEX_BRUSHED, bumpScale: 0.0012 });
-      const gunEdge = new THREE.MeshStandardMaterial({ color: 0x3b485b, metalness: 0.88, roughness: 0.22 });
-      const polyMat = new THREE.MeshStandardMaterial({ color: 0x161b23, metalness: 0.08, roughness: 0.72 });
-      const stippleMat = new THREE.MeshStandardMaterial({ color: 0x0e1218, metalness: 0.06, roughness: 0.92, bumpMap: TEX_STIPPLE, bumpScale: 0.0045 });
-      const chrome = new THREE.MeshStandardMaterial({ color: 0xdbe3ee, metalness: 0.94, roughness: 0.16, bumpMap: TEX_BRUSHED, bumpScale: 0.0008 });
-      const olive = new THREE.MeshStandardMaterial({ color: 0x455a2c, metalness: 0.18, roughness: 0.65, bumpMap: TEX_STIPPLE, bumpScale: 0.0018 });
-      const oliveDark = new THREE.MeshStandardMaterial({ color: 0x2f3f1d, metalness: 0.22, roughness: 0.72 });
-      const woodDark = new THREE.MeshStandardMaterial({ map: TEX_WOOD_DARK, roughness: 0.58, metalness: 0.06 });
-      const woodLight = new THREE.MeshStandardMaterial({ map: TEX_WOOD_LIGHT, roughness: 0.55, metalness: 0.06 });
-      const brass = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.88, roughness: 0.22 });
-      const shellRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.36 });
-      const boreMat = new THREE.MeshBasicMaterial({ color: 0x030508 });
-      const sightWht = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-      const tritium = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
-      const cyanLens = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0891b2, emissiveIntensity: 0.55, metalness: 0.9, roughness: 0.08 });
+      let _wm = window._vhSharedWeaponMats;
+      if (!_wm) {
+        _wm = {
+          gunSteel:   new THREE.MeshStandardMaterial({ color: 0x262e3a, metalness: 0.86, roughness: 0.28, bumpMap: TEX_BRUSHED, bumpScale: 0.0012 }),
+          gunEdge:    new THREE.MeshStandardMaterial({ color: 0x3b485b, metalness: 0.88, roughness: 0.22 }),
+          polyMat:    new THREE.MeshStandardMaterial({ color: 0x161b23, metalness: 0.08, roughness: 0.72 }),
+          stippleMat: new THREE.MeshStandardMaterial({ color: 0x0e1218, metalness: 0.06, roughness: 0.92, bumpMap: TEX_STIPPLE, bumpScale: 0.0045 }),
+          chrome:     new THREE.MeshStandardMaterial({ color: 0xdbe3ee, metalness: 0.94, roughness: 0.16, bumpMap: TEX_BRUSHED, bumpScale: 0.0008 }),
+          olive:      new THREE.MeshStandardMaterial({ color: 0x455a2c, metalness: 0.18, roughness: 0.65, bumpMap: TEX_STIPPLE, bumpScale: 0.0018 }),
+          oliveDark:  new THREE.MeshStandardMaterial({ color: 0x2f3f1d, metalness: 0.22, roughness: 0.72 }),
+          woodDark:   new THREE.MeshStandardMaterial({ map: TEX_WOOD_DARK, roughness: 0.58, metalness: 0.06 }),
+          woodLight:  new THREE.MeshStandardMaterial({ map: TEX_WOOD_LIGHT, roughness: 0.55, metalness: 0.06 }),
+          brass:      new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.88, roughness: 0.22 }),
+          shellRed:   new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.36 }),
+          boreMat:    new THREE.MeshBasicMaterial({ color: 0x030508 }),
+          sightWht:   new THREE.MeshBasicMaterial({ color: 0xf8fafc }),
+          tritium:    new THREE.MeshBasicMaterial({ color: 0x4ade80 }),
+          cyanLens:   new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0891b2, emissiveIntensity: 0.55, metalness: 0.9, roughness: 0.08 })
+        };
+        for (const _k in _wm) _wm[_k]._vhShared = true;
+        window._vhSharedWeaponMats = _wm;
+      }
+      const { gunSteel, gunEdge, polyMat, stippleMat, chrome, olive, oliveDark, woodDark, woodLight, brass, shellRed, boreMat, sightWht, tritium, cyanLens } = _wm;
 
       // Default anchors
       const muzzlePoint = new THREE.Object3D();
@@ -597,23 +605,43 @@
       const ex=new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF*2,0.28),edgeLineMat); ex.rotation.x=-Math.PI/2; ex.position.set(0,0.034,o+off); scene.add(ex);
     });
   });
-  [[0,0],[96,0],[-96,0],[0,96],[0,-96]].forEach(([ix,iz])=>{
-    for(let k=-8;k<=8;k+=2.4){
-      const cw1=new THREE.Mesh(new THREE.PlaneGeometry(1.1,3.2),edgeLineMat); cw1.rotation.x=-Math.PI/2; cw1.position.set(ix+k,0.038,iz+13.5); scene.add(cw1);
-      const cw2=cw1.clone(); cw2.position.z=iz-13.5; scene.add(cw2);
-      const cw3=new THREE.Mesh(new THREE.PlaneGeometry(3.2,1.1),edgeLineMat); cw3.rotation.x=-Math.PI/2; cw3.position.set(ix+13.5,0.038,iz+k); scene.add(cw3);
-      const cw4=cw3.clone(); cw4.position.x=ix-13.5; scene.add(cw4);
-    }
-  });
+  {
+    const cwGeo = new THREE.PlaneGeometry(1.1, 3.2);
+    cwGeo.rotateX(-Math.PI / 2);
+    const cwMats = [];
+    const _cwDummy = new THREE.Object3D();
+    [[0,0],[96,0],[-96,0],[0,96],[0,-96]].forEach(([ix,iz])=>{
+      for(let k=-8;k<=8;k+=2.4){
+        _cwDummy.rotation.set(0,0,0); _cwDummy.position.set(ix+k,0.038,iz+13.5); _cwDummy.updateMatrix(); cwMats.push(_cwDummy.matrix.clone());
+        _cwDummy.position.set(ix+k,0.038,iz-13.5); _cwDummy.updateMatrix(); cwMats.push(_cwDummy.matrix.clone());
+        _cwDummy.rotation.set(0,Math.PI/2,0); _cwDummy.position.set(ix+13.5,0.038,iz+k); _cwDummy.updateMatrix(); cwMats.push(_cwDummy.matrix.clone());
+        _cwDummy.position.set(ix-13.5,0.038,iz+k); _cwDummy.updateMatrix(); cwMats.push(_cwDummy.matrix.clone());
+      }
+    });
+    const cwInst = new THREE.InstancedMesh(cwGeo, edgeLineMat, cwMats.length);
+    cwMats.forEach((m,i)=>cwInst.setMatrixAt(i,m));
+    cwInst.instanceMatrix.needsUpdate = true;
+    scene.add(cwInst);
+  }
   const oceanRing=new THREE.Mesh(new THREE.RingGeometry(480,760,48),new THREE.MeshBasicMaterial({color:0x0c4a6e,transparent:true,opacity:0.55})); oceanRing.position.set(220,-0.2,0);
   oceanRing.rotation.x=-Math.PI/2; oceanRing.position.y=-0.2; scene.add(oceanRing);
   addOuterDistrict();
 
   const dashMat=new THREE.MeshBasicMaterial({color:0xfacc15});
-  for(let i=-200;i<=200;i+=12){ if(Math.abs(i)<12)continue; [0,96,-96].forEach(o=>{
-    const d1=new THREE.Mesh(new THREE.PlaneGeometry(0.45,5),dashMat); d1.rotation.x=-Math.PI/2; d1.position.set(o,0.03,i); scene.add(d1);
-    const d2=new THREE.Mesh(new THREE.PlaneGeometry(5,0.45),dashMat); d2.rotation.x=-Math.PI/2; d2.position.set(i,0.03,o); scene.add(d2);
-  }); }
+  {
+    const dGeo = new THREE.PlaneGeometry(0.45, 5);
+    dGeo.rotateX(-Math.PI / 2);
+    const dMats = [];
+    const _dDummy = new THREE.Object3D();
+    for(let i=-200;i<=200;i+=12){ if(Math.abs(i)<12)continue; [0,96,-96].forEach(o=>{
+      _dDummy.rotation.set(0,0,0); _dDummy.position.set(o,0.03,i); _dDummy.updateMatrix(); dMats.push(_dDummy.matrix.clone());
+      _dDummy.rotation.set(0,Math.PI/2,0); _dDummy.position.set(i,0.03,o); _dDummy.updateMatrix(); dMats.push(_dDummy.matrix.clone());
+    }); }
+    const dInst = new THREE.InstancedMesh(dGeo, dashMat, dMats.length);
+    dMats.forEach((m,i)=>dInst.setMatrixAt(i,m));
+    dInst.instanceMatrix.needsUpdate = true;
+    scene.add(dInst);
+  }
 
   [[0,-WORLD_HALF,WORLD_HALF*2,4],[0,WORLD_HALF,WORLD_HALF*2,4],[-WORLD_HALF,0,4,WORLD_HALF*2]].forEach(([x,z,w,d])=>{
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,4,d), new THREE.MeshLambertMaterial({color:0x334155})); m.position.set(x,2,z); scene.add(m); addCol(x,z,w,d,0,4.0);

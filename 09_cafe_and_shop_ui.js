@@ -1412,8 +1412,6 @@
 
       const hitPt=origin.clone().addScaledVector(dir,bestDist);
       spawnTracer(muzzleWorld,hitPt,hitHs?0xff4d4d:0xfde047);
-      notifyAiNearMiss(origin, dir, bestDist);
-      if (typeof onPlayerFiredInsideCafe === 'function') onPlayerFiredInsideCafe();
 
       if(hitNpc){
         anyHit=true; const dm=wp.damage*(hitHs?1.9:1); hitNpc.hp-=dm; hitNpc.state='FLEE'; hitNpc.fleeTimer=8;
@@ -1453,6 +1451,8 @@
         emitSmoke(hitPt.x,hitPt.y,hitPt.z,0xcbd5e1);
       }
     }
+    notifyAiNearMiss(origin, baseDir, wp.range);
+    if (typeof onPlayerFiredInsideCafe === 'function') onPlayerFiredInsideCafe();
     if(anyHit){flashHit();AudioSys.hit();if(anyKill)missionEvent('kill');}
     state.pitch=Math.min(state.cameraMode==='1P'?1.15:0.72,state.pitch+wp.recoil*0.26);
     if(wp.ammo<=0&&wp.reserve>0)startReload();
