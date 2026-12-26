@@ -13921,18 +13921,62 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       else if(e.code==='Escape') closeWallShop();
       return;
     }
-    if(state.inCashRegister){ if(e.code==='Escape') closeCashRegister(); return; }
-    if(state.inEspressoShop){ if(e.code==='Escape') closeEspressoShop(); else if(state.cafeShopMode==='donuts' && e.code==='ArrowRight') stepCafeDonut(-1); else if(state.cafeShopMode==='donuts' && e.code==='ArrowLeft') stepCafeDonut(1); else if(state.cafeShopMode==='donuts' && e.code==='Enter') buySelectedDonut(); return; }
-    if(state.activeModal){ if(e.code==='Escape')closeModals(); return; }
-    if(e.code==='KeyC')toggleCamera();
+    const _inTextInput = !!(document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA'));
+    if(state.inCashRegister){
+      if(e.code==='Escape' || (e.code==='KeyR' && !e.repeat)) closeCashRegister();
+      return;
+    }
+    if(state.inEspressoShop){
+      if(e.code==='Escape' || (e.code==='KeyC' && !e.repeat)) closeEspressoShop();
+      else if(state.cafeShopMode==='donuts' && e.code==='ArrowRight') stepCafeDonut(-1);
+      else if(state.cafeShopMode==='donuts' && e.code==='ArrowLeft') stepCafeDonut(1);
+      else if(state.cafeShopMode==='donuts' && e.code==='Enter') buySelectedDonut();
+      return;
+    }
+    if(state.activeModal){
+      if(e.code==='Escape'){ state._lastOpenedNpcViaSale=false; closeModals(); return; }
+      if(!_inTextInput && !e.repeat && state.activeModal==='npc'){
+        if(e.code==='KeyT'){ state._lastOpenedNpcViaSale=false; closeModals(); return; }
+        if(e.code==='KeyS' && state._lastOpenedNpcViaSale){ state._lastOpenedNpcViaSale=false; closeModals(); return; }
+      }
+      return;
+    }
+    if(e.code==='KeyC' && !e.repeat){
+      if(!state.inVehicle && isNearEspresso() && canAccessCafeEspresso()){ openEspressoShop(); return; }
+      toggleCamera();
+      return;
+    }
+    if(e.code==='KeyT' && !e.repeat && !_inTextInput && !state.inVehicle){
+      if(isNearBrinksCollector()){ state._lastOpenedNpcViaSale=false; openBrinksChat(); return; }
+      if(isNearCafeWorker() && !(state.wanted > 0)){ state._lastOpenedNpcViaSale=false; openCafeWorkerChat(); return; }
+      const _npcT = npcs.find(n=>!n.dead&&Math.hypot(n.x-state.x,n.z-state.z)<3.6);
+      if(_npcT){ state._lastOpenedNpcViaSale=false; openNpcChat(_npcT); return; }
+    }
+    if(e.code==='KeyS' && !e.repeat && !_inTextInput && !state.inVehicle){
+      const _saleBtn = $('ctxSale');
+      if(_saleBtn && _saleBtn.classList.contains('show')){
+        state._lastOpenedNpcViaSale = true;
+        sellHeldCoffeeToCustomer();
+        return;
+      }
+    }
     if(e.code==='KeyU'||e.code==='F8'){ UtilityAI.toggleDebug(); return; }
-    if(e.code==='KeyE'){
-      if(state.inVehicle && state.inVehicle.vehType==='chopper') return; // E descends in chopper
+    if(e.code==='KeyE' && !e.repeat){
+      if(state.inVehicle){
+        if(state.inVehicle.vehType==='chopper') return; // E descends in chopper
+        if(Math.hypot(MOD_POS.doorX-state.x,MOD_POS.doorZ-state.z)<7.5){ openModShop(); return; }
+        return; // F enters/exits vehicles
+      }
       smartInteract();
     }
-    if(e.code==='KeyF'){
-      if(state.inVehicle) return; // F fires in both military & regular vehicles (drive-by!)
-      smartInteract();
+    if(e.code==='KeyF' && !e.repeat){
+      if(state.inVehicle){
+        if(Math.hypot(MOD_POS.doorX-state.x,MOD_POS.doorZ-state.z)<7.5){ openModShop(); return; }
+        exitVehicle();
+        return;
+      }
+      const car = findBestEnterableVehicle();
+      if(car && !state.vehTrans){ enterVehicle(car); return; }
     }
     if(e.code==='KeyX')setPlayerStance(state.stance==='prone'?'stand':'prone');
     if(e.code==='KeyZ')setPlayerStance(state.stance==='crouch'?'stand':'crouch');
@@ -13942,11 +13986,31 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
     if(e.code==='KeyN')applyTimePreset(state.timeMode+1);
     if(e.code==='KeyV')applyWeather(weatherMode+1);
     if(e.code==='KeyH'&&state.inVehicle){AudioSys.horn();npcs.forEach(n=>{if(!n.dead&&Math.hypot(n.x-state.x,n.z-state.z)<14){initAiTraits(n,'npc');if(n.temper>=8){n.state='FIGHT';n.fleeTimer=8;}else if(n.temper>=4){n.state='FLEE';n.fleeTimer=3;}}});}
-    if(e.code==='KeyR')startReload(); if(e.code==='KeyI')triggerInspect();
+    if(e.code==='KeyR' && !e.repeat){
+      const _curWp = WEAPONS[state.weaponIdx];
+      const _hasGun = !!(_curWp && _curWp.id !== 'fists');
+      if(!_hasGun && !state.inVehicle && isNearCashRegister() && canAccessCafeRegister()){
+        openCashRegister();
+        return;
+      }
+      startReload();
+    }
+    if(e.code==='KeyI')triggerInspect();
     if(e.code.startsWith('Digit')){ const idx=parseInt(e.code.replace('Digit',''),10)-1; if(idx>=0&&idx<WEAPONS.length&&WEAPONS[idx].owned)equipWeapon(idx); }
   });
   window.addEventListener('keyup', e=>{ keys[e.code]=false; });
-  const _isTouchMobile = () => ('ontouchstart' in window) || (navigator.maxTouchPoints > 0 && window.innerWidth <= 1024);
+  const _isTouchMobile = () => {
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const noHover = window.matchMedia && window.matchMedia('(hover: none)').matches;
+    if (coarse && noHover) return true;
+    return (('ontouchstart' in window) || navigator.maxTouchPoints > 0) && window.innerWidth <= 1024;
+  };
+  function _syncDesktopMode(){
+    const isDesktop = !_isTouchMobile();
+    document.body.classList.toggle('vh-desktop', isDesktop);
+  }
+  _syncDesktopMode();
+  window.addEventListener('resize', _syncDesktopMode);
   canvas.addEventListener('mousedown', e=>{
     if(!state.started||state.activeModal||state.dead||state.inWallShop)return; AudioSys.init();
     // On touch/mobile devices, tapping the right side of the canvas must NEVER shoot or punch!
@@ -13954,7 +14018,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
     if(_isTouchMobile()) return;
     if(e.button===0){
       if(state.inVehicle) window._vehFireHeld = true;
-      else if(WEAPONS[state.weaponIdx] && WEAPONS[state.weaponIdx].id !== 'fists') { touch.fireLeftHeld=true; tryFire(); }
+      else { touch.fireLeftHeld=true; tryFire(); }
       if(document.pointerLockElement!==canvas&&window.innerWidth>768){try{canvas.requestPointerLock();}catch(_){}}
     }
     else if(e.button===2){ state.aiming=true; updateCrosshair(); }
@@ -13990,6 +14054,14 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       state.pitch=Math.max(minP,Math.min(maxP,state.pitch-dy*s));
     }
   }
+  function _requestGamePointerLock(){
+    if(_isTouchMobile() || window.innerWidth <= 768) return;
+    if(document.pointerLockElement === canvas || document.pointerLockElement === _lookZoneEl) return;
+    try {
+      const p = canvas.requestPointerLock && canvas.requestPointerLock();
+      if(p && typeof p.catch === 'function') p.catch(()=>{});
+    } catch(_){}
+  }
   const _lookZoneEl = $('lookZone');
   if(_lookZoneEl){
     _lookZoneEl.addEventListener('mousedown', e=>{
@@ -14001,17 +14073,21 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       if(state.inVehicle) state.lastLookInputTime = performance.now();
       if(e.button===0 && !_isTouchMobile()){
         if(state.inVehicle) window._vehFireHeld = true;
-        else if(WEAPONS[state.weaponIdx] && WEAPONS[state.weaponIdx].id !== 'fists'){ touch.fireLeftHeld=true; tryFire(); }
+        else { touch.fireLeftHeld=true; tryFire(); }
+        _requestGamePointerLock();
       } else if(e.button===2){
         state.aiming=true; updateCrosshair();
       }
     });
     _lookZoneEl.addEventListener('contextmenu', e=>e.preventDefault());
   }
+  document.addEventListener('pointerlockchange', ()=>{
+    _mouseDragLook = false;
+  });
   window.addEventListener('mouseup', ()=>{ _mouseDragLook = false; });
   window.addEventListener('mousemove', e=>{
     if(!state.started||state.activeModal||state.dead||state.inWallShop)return;
-    if(document.pointerLockElement===canvas){
+    if(document.pointerLockElement===canvas || document.pointerLockElement===_lookZoneEl){
       applyLookDelta(e.movementX, e.movementY, state.aiming?0.0018:0.0028);
     } else if(_mouseDragLook){
       const dx = e.clientX - _lastMx, dy = e.clientY - _lastMy;
@@ -17165,20 +17241,8 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
       else if(nearProp.type==='gold'){if(state.goldReady){state.goldReady=false;state.goldTimer=90;state.cash+=3000;saveProgress();addWanted(3,true);AudioSys.chime();missionEvent('rob_bank');updateHud();showToast('Robbed the vault! +$3,000');}else showToast(`Vault refills in ${Math.ceil(state.goldTimer)} seconds`);}
       return;
     }
-    if(isNearCashRegister() || isNearEspresso()){
-      if(isNearCashRegister() && isNearEspresso()){
-        const rp = getCafeWorldPos(CAFE_REGISTER_LOCAL.x, 0, CAFE_REGISTER_LOCAL.z);
-        const ep = getCafeWorldPos(-1.6, 0, -3.25);
-        if(Math.hypot(rp.x - state.x, rp.z - state.z) <= Math.hypot(ep.x - state.x, ep.z - state.z)){ openCashRegister(); return; }
-        openEspressoShop(); return;
-      }
-      if(isNearCashRegister()){ openCashRegister(); return; }
-      openEspressoShop(); return;
-    }
     if(Math.hypot((SHOP_POS.x-1.1)-state.x,(SHOP_POS.z+1.15)-state.z)<3.8||Math.hypot(SHOP_POS.x-state.x,SHOP_POS.z-state.z)<5.2){missionEvent('open_shop');openWallShop();return;}
     if(Math.hypot(MOD_POS.doorX-state.x,MOD_POS.doorZ-state.z)<6.5){openModShop();return;}
-    const npc=npcs.find(n=>!n.dead&&Math.hypot(n.x-state.x,n.z-state.z)<3.6); if(npc){openNpcChat(npc);return;}
-    const car=findBestEnterableVehicle(); if(car)enterVehicle(car);
   }
 
   let _ctxEls = null;
@@ -17200,9 +17264,9 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
     if(nearDoor){cDoor.textContent=nearDoor.isOpen?'CLOSE':'OPEN';cDoor.classList.add('show');}
     const nearProp = interactProps.find(p=>Math.hypot(p.x-state.x,p.z-state.z)<3.0 && Math.abs(p.y-state.y)<2.2);
     if(nearProp){cProp.textContent='USE';cProp.classList.add('show');}
-    if(isNearEspresso() && canAccessCafeEspresso()){ cShop.textContent='COFFEE'; cShop.classList.add('show'); }
+    if(isNearEspresso() && canAccessCafeEspresso()){ cShop.textContent='COFFEE'; cShop.dataset.key='C'; cShop.classList.add('show'); }
     if(isNearCashRegister() && canAccessCafeRegister()){ cReg.textContent='Register'; cReg.classList.add('show'); }
-    else if(Math.hypot((SHOP_POS.x-1.1)-state.x,(SHOP_POS.z+1.15)-state.z)<3.8||Math.hypot(SHOP_POS.x-state.x,SHOP_POS.z-state.z)<5.2){ cShop.textContent='SHOP'; cShop.classList.add('show'); }
+    else if(Math.hypot((SHOP_POS.x-1.1)-state.x,(SHOP_POS.z+1.15)-state.z)<3.8||Math.hypot(SHOP_POS.x-state.x,SHOP_POS.z-state.z)<5.2){ cShop.textContent='SHOP'; cShop.dataset.key='E'; cShop.classList.add('show'); }
     if(Math.hypot(MOD_POS.doorX-state.x,MOD_POS.doorZ-state.z)<6.5){
       cMod.textContent='CAR ONLY';
       cMod.classList.add('show');
@@ -18690,7 +18754,7 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
 
           // Weapon Firing — fires strictly along the barrel/muzzle flight ray
           v.fireCd = Math.max(0, (v.fireCd || 0) - dt);
-          const wantFire = window._vehFireHeld || keys['KeyF'] || (v.vehType!=='chopper' && keys['Space']);
+          const wantFire = window._vehFireHeld || (v.vehType!=='chopper' && keys['Space']);
           if(wantFire && v.fireCd <= 0){
             const aimDir = projRayDir;
 

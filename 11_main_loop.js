@@ -1246,7 +1246,7 @@
 
           // Weapon Firing — fires strictly along the barrel/muzzle flight ray
           v.fireCd = Math.max(0, (v.fireCd || 0) - dt);
-          const wantFire = window._vehFireHeld || keys['KeyF'] || (v.vehType!=='chopper' && keys['Space']);
+          const wantFire = window._vehFireHeld || (v.vehType!=='chopper' && keys['Space']);
           if(wantFire && v.fireCd <= 0){
             const aimDir = projRayDir;
 

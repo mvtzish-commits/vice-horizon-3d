@@ -1816,3 +1816,76 @@
       height: 36px !important;
     }
   }
+
+/* === PC / DESKTOP MODE (hides touch controls, keeps keycap letters on system/context buttons) === */
+body.vh-desktop #joystickZone,
+body.vh-desktop #btnShootLeft,
+body.vh-desktop #btnShootRight,
+body.vh-desktop #btnAim,
+body.vh-desktop #btnReload,
+body.vh-desktop #btnJump,
+body.vh-desktop #stanceControls,
+body.vh-desktop #btnDrift,
+body.vh-desktop #btnExitCar,
+body.vh-desktop #btnNitro,
+body.vh-desktop #btnHorn,
+body.vh-desktop #btnHeliUp,
+body.vh-desktop #btnHeliDown,
+body.vh-desktop #btnVehFire {
+  display: none !important;
+}
+
+/* Add crisp [E] key badge on context action buttons on desktop */
+body.vh-desktop .ctx-btn {
+  align-items: center;
+  gap: 7px;
+}
+body.vh-desktop .ctx-btn::before {
+  content: "E";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #0f172a;
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.35);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.4);
+  line-height: 1;
+}
+
+body.vh-desktop #ctxCar::before { content: "F"; }
+body.vh-desktop #ctxNpc::before { content: "T"; }
+body.vh-desktop #ctxSale::before { content: "S"; }
+body.vh-desktop #ctxRegister::before { content: "R"; }
+body.vh-desktop #ctxShop[data-key]::before { content: attr(data-key); }
+
+/* Keycap shortcut badges on top system icon buttons */
+body.vh-desktop .icon-btn[data-key] {
+  position: relative;
+}
+body.vh-desktop .icon-btn[data-key]::after {
+  content: attr(data-key);
+  position: absolute;
+  right: -3px;
+  bottom: -4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+  color: #0f172a;
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}

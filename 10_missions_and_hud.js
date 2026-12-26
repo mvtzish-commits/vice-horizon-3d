@@ -178,20 +178,8 @@
       else if(nearProp.type==='gold'){if(state.goldReady){state.goldReady=false;state.goldTimer=90;state.cash+=3000;saveProgress();addWanted(3,true);AudioSys.chime();missionEvent('rob_bank');updateHud();showToast('Robbed the vault! +$3,000');}else showToast(`Vault refills in ${Math.ceil(state.goldTimer)} seconds`);}
       return;
     }
-    if(isNearCashRegister() || isNearEspresso()){
-      if(isNearCashRegister() && isNearEspresso()){
-        const rp = getCafeWorldPos(CAFE_REGISTER_LOCAL.x, 0, CAFE_REGISTER_LOCAL.z);
-        const ep = getCafeWorldPos(-1.6, 0, -3.25);
-        if(Math.hypot(rp.x - state.x, rp.z - state.z) <= Math.hypot(ep.x - state.x, ep.z - state.z)){ openCashRegister(); return; }
-        openEspressoShop(); return;
-      }
-      if(isNearCashRegister()){ openCashRegister(); return; }
-      openEspressoShop(); return;
-    }
     if(Math.hypot((SHOP_POS.x-1.1)-state.x,(SHOP_POS.z+1.15)-state.z)<3.8||Math.hypot(SHOP_POS.x-state.x,SHOP_POS.z-state.z)<5.2){missionEvent('open_shop');openWallShop();return;}
     if(Math.hypot(MOD_POS.doorX-state.x,MOD_POS.doorZ-state.z)<6.5){openModShop();return;}
-    const npc=npcs.find(n=>!n.dead&&Math.hypot(n.x-state.x,n.z-state.z)<3.6); if(npc){openNpcChat(npc);return;}
-    const car=findBestEnterableVehicle(); if(car)enterVehicle(car);
   }
 
   let _ctxEls = null;
@@ -213,9 +201,9 @@
     if(nearDoor){cDoor.textContent=nearDoor.isOpen?'CLOSE':'OPEN';cDoor.classList.add('show');}
     const nearProp = interactProps.find(p=>Math.hypot(p.x-state.x,p.z-state.z)<3.0 && Math.abs(p.y-state.y)<2.2);
     if(nearProp){cProp.textContent='USE';cProp.classList.add('show');}
-    if(isNearEspresso() && canAccessCafeEspresso()){ cShop.textContent='COFFEE'; cShop.classList.add('show'); }
+    if(isNearEspresso() && canAccessCafeEspresso()){ cShop.textContent='COFFEE'; cShop.dataset.key='C'; cShop.classList.add('show'); }
     if(isNearCashRegister() && canAccessCafeRegister()){ cReg.textContent='Register'; cReg.classList.add('show'); }
-    else if(Math.hypot((SHOP_POS.x-1.1)-state.x,(SHOP_POS.z+1.15)-state.z)<3.8||Math.hypot(SHOP_POS.x-state.x,SHOP_POS.z-state.z)<5.2){ cShop.textContent='SHOP'; cShop.classList.add('show'); }
+    else if(Math.hypot((SHOP_POS.x-1.1)-state.x,(SHOP_POS.z+1.15)-state.z)<3.8||Math.hypot(SHOP_POS.x-state.x,SHOP_POS.z-state.z)<5.2){ cShop.textContent='SHOP'; cShop.dataset.key='E'; cShop.classList.add('show'); }
     if(Math.hypot(MOD_POS.doorX-state.x,MOD_POS.doorZ-state.z)<6.5){
       cMod.textContent='CAR ONLY';
       cMod.classList.add('show');
