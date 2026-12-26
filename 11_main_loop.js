@@ -142,12 +142,12 @@
     if (state.inCashRegister && cafeCashRegisterRef) {
       const af = Math.max(1.0, 1.04 / Math.max(0.45, camera.aspect));
       // Steep close top-down angle: like leaning right over the open drawer to clearly read every bill/coin & green total screen
-      const regFocus = getCafeWorldPos(CAFE_REGISTER_LOCAL.x, CAFE_REGISTER_LOCAL.y + 0.18, CAFE_REGISTER_LOCAL.z - 0.22);
-      const regCamZ = CAFE_REGISTER_LOCAL.z - Math.min(2.15, 0.96 * af);
-      const regCamY = CAFE_REGISTER_LOCAL.y + Math.min(1.52, 0.98 + (af - 1.0) * 0.28);
+      const regFocus = getCafeWorldPos(CAFE_REGISTER_LOCAL.x, CAFE_REGISTER_LOCAL.y + 0.16, CAFE_REGISTER_LOCAL.z - 0.18);
+      const regCamZ = CAFE_REGISTER_LOCAL.z - Math.min(1.55, 0.66 * af);
+      const regCamY = CAFE_REGISTER_LOCAL.y + Math.min(1.18, 0.72 + (af - 1.0) * 0.22);
       const regCamX = CAFE_REGISTER_LOCAL.x;
       const regCamTarget = getCafeWorldPos(regCamX, regCamY, regCamZ);
-      camera.position.lerp(regCamTarget, Math.min(1, dt * 8.5));
+      camera.position.lerp(regCamTarget, Math.min(1, dt * 9.5));
       camera.lookAt(regFocus);
       renderer.render(scene, camera);
       return;
@@ -155,6 +155,16 @@
     if (state.inEspressoShop && cafeEspressoRef) {
       const af = Math.max(1.0, 1.05 / Math.max(0.42, camera.aspect));
       if (state.cafeShopMode === 'donuts' && cafeDonutsWorld.length > 0) {
+        if (state.cafeJob && state.cafeJob.donutsEmpty) {
+          const refDn = cafeDonutsWorld[Math.floor(cafeDonutsWorld.length / 2)] || cafeDonutsWorld[0];
+          const dPos = getCafeWorldPos(refDn.localX, refDn.localY - 0.22, refDn.localZ);
+          const camTarget = new THREE.Vector3(dPos.x + 1.62 * af, dPos.y + 0.60, dPos.z);
+          camera.position.lerp(camTarget, Math.min(1, dt * 7.8));
+          camera.lookAt(dPos.x, dPos.y + 0.10, dPos.z);
+          if (cafeDonutFocusLight) cafeDonutFocusLight.intensity += (0 - cafeDonutFocusLight.intensity) * Math.min(1, dt * 8);
+          renderer.render(scene, camera);
+          return;
+        }
         const selIdx = Math.max(0, Math.min(cafeDonutsWorld.length - 1, state.cafeDonutCursor || 0));
         const selDonut = cafeDonutsWorld[selIdx];
         const dPos = getCafeWorldPos(selDonut.localX, selDonut.localY - 0.22, selDonut.localZ);
@@ -404,11 +414,11 @@
         const curVf=v.vx*fx+v.vz*fz;
         const prevVf = (typeof v._prevVf === 'number') ? v._prevVf : curVf;
         const isGroundCar = (v.vehType !== 'chopper');
-        const effMassKg = (sp.mass || 1400) * 1.35;
+        const effMassKg = (sp.mass || 1400) * 1.65;
         const massScale = Math.max(0.85, Math.min(4.2, effMassKg / 1450));
 
         // Weightier steering response (slower ramp for heavier cars)
-        const steerResp = v.vehType==='chopper' ? 8.0 : (isGroundCar ? (7.2 / Math.pow(massScale, 0.25)) : 4.8);
+        const steerResp = v.vehType==='chopper' ? 8.0 : (isGroundCar ? (5.8 / Math.pow(massScale, 0.28)) : 4.4);
         v.steer += (steerIn - v.steer) * Math.min(1, dt * steerResp);
 
         // Speed-sensitive turn rate: prevents snappy 150 km/h U-turns!
@@ -425,8 +435,8 @@
         let vs = v.vx*nrx + v.vz*nrz;
 
         const effMax = sp.maxSpeed * (state.nitroActive ? 1.32 : 1);
-        const effAccel = isGroundCar ? ((sp.accel * 0.44) / Math.pow(massScale, 0.82)) : (sp.accel * 0.72);
-        const effBrake = isGroundCar ? sp.brake * 0.52 : sp.brake * 0.78;
+        const effAccel = isGroundCar ? ((sp.accel * 0.39) / Math.pow(massScale, 0.85)) : (sp.accel * 0.72);
+        const effBrake = isGroundCar ? sp.brake * 0.46 : sp.brake * 0.78;
 
         // If the vehicle has rolled over, lock controls, scrape to a halt & STAY FLIPPED permanently!
         if(v._flipped && !v._tumbling){
@@ -445,7 +455,7 @@
           } else if(throttle < 0){
             vf += throttle * effBrake * dt;
           } else if(!handbrake){
-            const coastDrag = isGroundCar ? (1.1 + Math.abs(vf) * 0.015) : 0.85;
+            const coastDrag = isGroundCar ? (0.85 + Math.abs(vf) * 0.012) : 0.85;
             if(Math.abs(vf) > coastDrag * dt) vf -= Math.sign(vf) * coastDrag * dt;
             else vf *= Math.pow(0.75, dt);
           }
@@ -2760,6 +2770,7 @@
       if (_co && !_co.dead && _co.state === 'CAFE_VISIT') _activeCafeCount++;
     }
     if (typeof updateCafeWorkerBehavior === 'function') updateCafeWorkerBehavior(dt, totT);
+    if (typeof updateCafeBossEvent === 'function') updateCafeBossEvent(dt, totT);
     if (typeof updateBrinksCollector === 'function') updateBrinksCollector(dt, totT);
     npcs.forEach((n, _npcIdx)=>{
       if(n.dead){

@@ -250,6 +250,10 @@
     showToast(state.heldTray.length > 1 ? `Added to tray: ${dr.name} (${state.heldTray.length}/3: ${sum})` : `Picked up ${dr.name}!`);
   }
   function givePlayerDonut(donutIdx) {
+    if (state.cafeJob && state.cafeJob.donutsEmpty) {
+      showToast('The donut display case is empty! Order more donuts first.');
+      return;
+    }
     if (!cafeDonutRef || !cafeDonutRef.makeDonut || !cafeDonutsWorld.length) return;
     if (!state.heldTray) state.heldTray = [];
     if (state.heldTray.length >= 3) {
@@ -424,8 +428,9 @@
 
   function _finalizeCustomerSale(cust, dr) {
     if (!cust || !dr) return;
-    const _regShare = Math.round(dr.price * 0.7);
-    const _cashShare = dr.price - _regShare;
+    const _ownerBonus = Boolean(state.cafeOwned && isPlayerInsideCafe());
+    const _cashShare = _ownerBonus ? Math.round(dr.price * 0.7) : (dr.price - Math.round(dr.price * 0.7));
+    const _regShare = dr.price - _cashShare;
     state.cash = (state.cash || 0) + _cashShare;
     state.regPocket = (state.regPocket || 0) + _regShare;
     saveProgress();
@@ -443,7 +448,9 @@
     cust._orderAccepted = false;
     cust._cafeOrder = null;
     cust._lastOrderMsg = null;
-    showToast(`Sold ${dr.name}! +$${_regShare} to register (70%) • +$${_cashShare} cash (30%)`);
+    showToast(_ownerBonus
+      ? `Sold ${dr.name}! Owner share: +$${_cashShare} cash (70%) • Register: +$${_regShare} (30%)`
+      : `Sold ${dr.name}! +$${_regShare} to register (70%) • +$${_cashShare} cash (30%)`);
     missionEvent('sell_cup', 1);
   }
 
@@ -660,7 +667,39 @@
     if (espRow) espRow.style.display = isDonut ? 'none' : 'flex';
     if (dntRow) dntRow.style.display = isDonut ? 'flex' : 'none';
     const titleEl = $('espTitle'), statusEl = $('espStatus');
-    if (isDonut) {
+    const _dPrevEl = $('donutPrevBtn'), _dNextEl = $('donutNextBtn'), _dBuyEl = $('donutBuyBtn'), _dOrdEl = $('donutOrderBtn');
+    const _emptyDonuts = Boolean(state.cafeJob && state.cafeJob.donutsEmpty);
+    if (isDonut && _emptyDonuts) {
+      if (_dPrevEl) _dPrevEl.style.display = 'none';
+      if (_dNextEl) _dNextEl.style.display = 'none';
+      if (_dBuyEl) _dBuyEl.style.display = 'none';
+      const _delT = (state.cafeJob && state.cafeJob.donutDeliveryTimer > 0) ? Math.ceil(state.cafeJob.donutDeliveryTimer) : 0;
+      const _bossHere = Boolean(typeof cafeBoss !== 'undefined' && cafeBoss.active);
+      if (_dOrdEl) {
+        _dOrdEl.style.display = 'flex';
+        if (_bossHere) {
+          _dOrdEl.disabled = true;
+          _dOrdEl.style.opacity = '0.7';
+          _dOrdEl.innerHTML = 'Boss Arriving...<small>Restocking display</small>';
+        } else if (_delT > 0) {
+          _dOrdEl.disabled = true;
+          _dOrdEl.style.opacity = '0.75';
+          _dOrdEl.innerHTML = `Delivery in ${_delT}s<small>Cafe Boss on the way</small>`;
+        } else {
+          _dOrdEl.disabled = false;
+          _dOrdEl.style.opacity = '1';
+          _dOrdEl.innerHTML = 'Order Donuts<small>Restock in 20s</small>';
+        }
+      }
+      if (titleEl) titleEl.textContent = 'Empty Display Case';
+      if (statusEl) statusEl.textContent = _bossHere
+        ? 'The Cafe Boss is inside restocking the donuts!'
+        : (_delT > 0 ? `Donuts ordered! Boss arrives in ${_delT}s.` : 'Out of donuts! No flavors available right now.');
+    } else if (isDonut) {
+      if (_dPrevEl) _dPrevEl.style.display = '';
+      if (_dNextEl) _dNextEl.style.display = '';
+      if (_dBuyEl) _dBuyEl.style.display = '';
+      if (_dOrdEl) _dOrdEl.style.display = 'none';
       const idx = Math.max(0, Math.min(cafeDonutsWorld.length - 1, state.cafeDonutCursor || 0));
       const dn = cafeDonutsWorld[idx];
       if (titleEl) titleEl.textContent = dn.name;
@@ -685,6 +724,10 @@
     updateCafeShopModeUI();
   }
   function buySelectedDonut() {
+    if (state.cafeJob && state.cafeJob.donutsEmpty) {
+      showToast('The donut display case is empty! Order more donuts first.');
+      return;
+    }
     if (!cafeDonutsWorld.length) return;
     // Worker mode: take the selected donut directly into hand for FREE to sell or eat!
     AudioSys.chime();
@@ -771,15 +814,18 @@
     if (espressoState.phase !== 'ready' || !cafeEspressoRef) return;
     const dr = ESPRESSO_DRINKS[espressoState.drinkIdx];
     cafeEspressoRef.readyCups.forEach(rc => { rc.group.visible = false; });
-    const _regShare = Math.round(dr.price * 0.7);
-    const _cashShare = dr.price - _regShare;
+    const _ownerBonus = Boolean(state.cafeOwned && isPlayerInsideCafe());
+    const _cashShare = _ownerBonus ? Math.round(dr.price * 0.7) : (dr.price - Math.round(dr.price * 0.7));
+    const _regShare = dr.price - _cashShare;
     state.cash = (state.cash || 0) + _cashShare;
     state.regPocket = (state.regPocket || 0) + _regShare;
     saveProgress();
     AudioSys.chime();
     updateHud();
     if (typeof updateCashRegisterUI === 'function') updateCashRegisterUI();
-    showToast(`Served ${dr.name}! +$${_regShare} to register (70%) • +$${_cashShare} cash (30%)`);
+    showToast(_ownerBonus
+      ? `Served ${dr.name}! Owner share: +$${_cashShare} cash (70%) • Register: +$${_regShare} (30%)`
+      : `Served ${dr.name}! +$${_regShare} to register (70%) • +$${_cashShare} cash (30%)`);
     missionEvent('sell_cup', 1);
     espressoState.phase = 'idle'; espressoState.drinkIdx = -1;
     updateEspressoUI();
@@ -791,6 +837,10 @@
   });
   const _espToDonuts = $('espToDonutsBtn');
   if (_espToDonuts) _espToDonuts.addEventListener('click', () => { state.cafeShopMode = 'donuts'; AudioSys.hit(); updateCafeShopModeUI(); });
+  const _dOrderBtn = $('donutOrderBtn');
+  if (_dOrderBtn) _dOrderBtn.addEventListener('click', () => {
+    if (typeof orderCafeDonuts === 'function') orderCafeDonuts();
+  });
   const _espToCoffee = $('espToCoffeeBtn');
   if (_espToCoffee) _espToCoffee.addEventListener('click', () => { state.cafeShopMode = 'espresso'; AudioSys.hit(); updateCafeShopModeUI(); });
   const _dPrev = $('donutPrevBtn');
@@ -1828,6 +1878,9 @@
     state.cafeJob.shiftStartLevel = state.cafeJob.cafeLevel || 0;
     state.cafeJob.shiftStartEmpathy = (state.playerTraits && state.playerTraits.empathy) || 5;
     state.cafeJob.workerSentOff = true;
+    if ((state.cash || 0) >= 500 && !state.cafeOwned && !state.cafeJob.bossTalkDone && !state.cafeJob.donutsEmpty && (state.cafeJob.donutDepleteTimer || -1) < 0 && (state.cafeJob.donutDeliveryTimer || -1) < 0) {
+      state.cafeJob.donutDepleteTimer = 8.0;
+    }
     cafeWorker.mode = 'EXIT_BACK_DOOR_IN';
     cafeWorker.canServe = false;
     cafeWorker._navLock = null;
@@ -2419,3 +2472,353 @@
   function sendNpcMsg(txt){ if(!txt.trim()||!activeNpc)return; const log=$('npcLog'); const u=document.createElement('div'); u.className='msg user'; u.textContent=txt; log.appendChild(u); const r=document.createElement('div'); r.className='msg npc'; r.textContent=npcReply(activeNpc,txt); log.appendChild(r); log.scrollTop=log.scrollHeight; $('npcInput').value=''; }
   function closeModals(){ state.activeModal=null; $('modModal').classList.remove('open'); $('npcModal').classList.remove('open'); const chatRow = $('npcInput') ? $('npcInput').closest('.chat-row') : null; if (chatRow) chatRow.style.display = 'flex'; }
 
+
+
+  // =========================================================================
+  // CAFE BOSS DONUT DELIVERY, RESTOCK ANIMATION, TALK & BUY CAFE ($500)
+  // =========================================================================
+  const cafeBoss = {
+    active: false,
+    mesh: null,
+    boxGroup: null,
+    boxDonuts: [],
+    x: 0, y: 0, z: 0,
+    phase: 0,
+    mode: 'IDLE', // ENTER -> RESTOCK -> TALK_WAIT -> EXIT -> DONE
+    wpIdx: 0,
+    restockT: 0,
+    restockDoneCount: 0,
+    talkOpened: false,
+    _lastFrameT: -1
+  };
+
+  function _ensureDonutOrigTransform(dn) {
+    if (!dn || !dn.group || dn._origTransformSaved) return;
+    dn._origScaleX = dn.group.scale.x;
+    dn._origScaleY = dn.group.scale.y;
+    dn._origScaleZ = dn.group.scale.z;
+    dn._origPosX = dn.group.position.x;
+    dn._origPosY = dn.group.position.y;
+    dn._origPosZ = dn.group.position.z;
+    dn._origRotX = dn.group.rotation.x;
+    dn._origRotY = dn.group.rotation.y;
+    dn._origRotZ = dn.group.rotation.z;
+    dn._origTransformSaved = true;
+  }
+
+  function _setDonutDisplayVisible(vis) {
+    if (!Array.isArray(cafeDonutsWorld)) return;
+    for (let i = 0; i < cafeDonutsWorld.length; i++) {
+      const dn = cafeDonutsWorld[i];
+      if (!dn || !dn.group) continue;
+      _ensureDonutOrigTransform(dn);
+      dn.group.visible = vis;
+      if (vis) {
+        dn.group.scale.set(dn._origScaleX, dn._origScaleY, dn._origScaleZ);
+        dn.group.position.set(dn._origPosX, dn._origPosY, dn._origPosZ);
+        dn.group.rotation.set(dn._origRotX, dn._origRotY, dn._origRotZ);
+        dn._restockFrac = 1;
+      }
+    }
+  }
+
+  function orderCafeDonuts() {
+    if (!state.cafeJob || !state.cafeJob.donutsEmpty) return;
+    if (cafeBoss.active || state.cafeJob.donutDeliveryTimer > 0) {
+      showToast('Donut delivery is already on the way!');
+      return;
+    }
+    state.cafeJob.donutDeliveryTimer = 20.0;
+    if (typeof AudioSys !== 'undefined') AudioSys.chime();
+    showToast('Donuts ordered! The Cafe Boss will arrive in 20 seconds.');
+    updateCafeShopModeUI();
+  }
+
+  function _buildBossDonutBox() {
+    const box = new THREE.Group();
+    const cardMat = new THREE.MeshStandardMaterial({ color: 0xf4ece1, roughness: 0.85, metalness: 0.02 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.55 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.12, 0.38), cardMat);
+    box.add(base);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.035, 0.39), trimMat);
+    stripe.position.y = 0.04;
+    box.add(stripe);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.025, 0.36), cardMat);
+    lid.position.set(0, 0.22, -0.18);
+    lid.rotation.x = -1.15;
+    box.add(lid);
+
+    const miniDonuts = [];
+    const flavors = [0xf472b6, 0x6b3e26, 0xfbbf24, 0xf472b6, 0x6b3e26, 0xf9a8d4];
+    for (let i = 0; i < 6; i++) {
+      const col = i % 3, row = Math.floor(i / 3);
+      const dm = new THREE.Mesh(
+        new THREE.TorusGeometry(0.055, 0.024, 8, 12),
+        new THREE.MeshStandardMaterial({ color: flavors[i], roughness: 0.38 })
+      );
+      dm.rotation.x = Math.PI / 2;
+      dm.position.set((col - 1) * 0.145, 0.078, (row - 0.5) * 0.14);
+      box.add(dm);
+      miniDonuts.push(dm);
+    }
+    return { box, miniDonuts };
+  }
+
+  function spawnCafeBossWithDonuts() {
+    if (cafeBoss.active) return;
+    const sp = getCafeWorldPos(0.1, 0, 10.6);
+    const m = (typeof createSpecialPersonMesh === 'function')
+      ? createSpecialPersonMesh('brinks')
+      : new THREE.Group();
+    const { box, miniDonuts } = _buildBossDonutBox();
+    box.position.set(0, 1.06, -0.38);
+    m.add(box);
+    m.position.set(sp.x, sp.y, sp.z);
+    scene.add(m);
+
+    cafeBoss.mesh = m;
+    cafeBoss.boxGroup = box;
+    cafeBoss.boxDonuts = miniDonuts;
+    cafeBoss.x = sp.x;
+    cafeBoss.y = sp.y;
+    cafeBoss.z = sp.z;
+    cafeBoss.phase = 0;
+    cafeBoss.mode = 'ENTER';
+    cafeBoss.wpIdx = 0;
+    cafeBoss.restockT = 0;
+    cafeBoss.restockDoneCount = 0;
+    cafeBoss.talkOpened = false;
+    cafeBoss.active = true;
+
+    if (typeof AudioSys !== 'undefined') AudioSys.chime();
+    showToast('The Cafe Boss arrived with a fresh box of donuts!');
+    if (state.inEspressoShop && state.cafeShopMode === 'donuts') updateCafeShopModeUI();
+  }
+
+  function _dismissCafeBoss() {
+    cafeBoss.mode = 'EXIT';
+    cafeBoss.wpIdx = 0;
+    closeModals();
+  }
+
+  function _handleBuyCafeChoice() {
+    if (state.cafeOwned) {
+      _appendCafeMsg('You already own this cafe!', 'npc');
+      _setCafeChoices([{ label: 'Close', cls: 'muted', onClick: _dismissCafeBoss }]);
+      return;
+    }
+    if ((state.cash || 0) < 500) {
+      _appendCafeMsg("Looks like you don't have $500 yet. Come back when you do!", 'npc');
+      _setCafeChoices([{ label: 'Okay, maybe later', cls: 'muted', onClick: _dismissCafeBoss }]);
+      return;
+    }
+    state.cash -= 500;
+    state.cafeOwned = true;
+    state.cafeIncomeTimer = 0;
+    state.cafeJob.bossTalkDone = true;
+    saveProgress();
+    updateHud();
+    if (typeof AudioSys !== 'undefined') AudioSys.chime();
+    showToast('Congratulations! You bought the Cafe! Earning $25/min + 70% of in-cafe sales.');
+    _appendCafeMsg("It's all yours! You'll earn $25/min passively, plus 70% of sales straight to your pocket while inside.", 'npc');
+    _setCafeChoices([
+      { label: 'Thanks boss!', cls: '', onClick: _dismissCafeBoss }
+    ]);
+  }
+
+  function openCafeBossTalkModal() {
+    state.cafeJob.bossTalkDone = true;
+    if (state.inEspressoShop) closeEspressoShop();
+    if (state.inCashRegister) closeCashRegister();
+    activeNpc = null;
+    if (document.pointerLockElement) document.exitPointerLock();
+    hideTargetInfo();
+    state.activeModal = 'npc';
+    $('npcName').textContent = 'Cafe Boss';
+    $('npcRole').textContent = 'Cafe Owner';
+    $('npcLog').innerHTML = '';
+    const chatRow = $('npcInput') ? $('npcInput').closest('.chat-row') : null;
+    if (chatRow) chatRow.style.display = 'none';
+
+    _appendCafeMsg('Hey there! You must be the new worker. How are you holding up?', 'npc');
+    _setCafeChoices([
+      {
+        label: 'Yes',
+        cls: '',
+        onClick: () => {
+          _appendCafeMsg('Yes', 'player');
+          _appendCafeMsg("Awesome, have a great shift! Honestly, I don't really love this place anymore.", 'npc');
+          _setCafeChoices([
+            { label: 'Buy Cafe ($500)', cls: 'ok', onClick: _handleBuyCafeChoice },
+            { label: 'Sounds good boss, have a nice shift.', cls: 'muted', onClick: _dismissCafeBoss }
+          ]);
+        }
+      },
+      {
+        label: 'No',
+        cls: 'muted',
+        onClick: () => {
+          _appendCafeMsg('No', 'player');
+          _appendCafeMsg("That's fine, I couldn't handle it either. I'm thinking of selling the business.", 'npc');
+          _setCafeChoices([
+            { label: 'Buy Cafe ($500)', cls: 'ok', onClick: _handleBuyCafeChoice },
+            { label: 'Whoa, good luck boss.', cls: 'muted', onClick: _dismissCafeBoss }
+          ]);
+        }
+      }
+    ]);
+    $('npcModal').classList.add('open');
+  }
+
+  function updateCafeBossEvent(dt, totT) {
+    // Passive income for owning the cafe: $25/min straight into player's cash
+    if (state.cafeOwned) {
+      state.cafeIncomeTimer = (state.cafeIncomeTimer || 0) + dt;
+      if (state.cafeIncomeTimer >= 60) {
+        state.cafeIncomeTimer -= 60;
+        state.cash = (state.cash || 0) + 25;
+        saveProgress();
+        updateHud();
+        showToast('Cafe income: +$25!');
+      }
+    }
+
+    if (!state.cafeJob) return;
+
+    // 1. 8-second countdown after replacing worker to empty the donut display case
+    if (state.cafeJob.donutDepleteTimer > 0) {
+      state.cafeJob.donutDepleteTimer -= dt;
+      if (state.cafeJob.donutDepleteTimer <= 0) {
+        state.cafeJob.donutDepleteTimer = -1;
+        state.cafeJob.donutsEmpty = true;
+        _setDonutDisplayVisible(false);
+        state.cafeDonutCursor = 0;
+        if (state.inEspressoShop && state.cafeShopMode === 'donuts') updateCafeShopModeUI();
+        showToast('Oh no! The donut display case is empty!');
+      }
+    }
+
+    // 2. 20-second delivery countdown after pressing Order Donuts
+    if (state.cafeJob.donutDeliveryTimer > 0) {
+      const prevSec = Math.ceil(state.cafeJob.donutDeliveryTimer);
+      state.cafeJob.donutDeliveryTimer -= dt;
+      const curSec = Math.ceil(state.cafeJob.donutDeliveryTimer);
+      if (curSec !== prevSec && state.inEspressoShop && state.cafeShopMode === 'donuts') {
+        updateCafeShopModeUI();
+      }
+      if (state.cafeJob.donutDeliveryTimer <= 0) {
+        state.cafeJob.donutDeliveryTimer = -1;
+        spawnCafeBossWithDonuts();
+      }
+    }
+
+    // 3. Active Cafe Boss NPC state machine
+    if (!cafeBoss.active || !cafeBoss.mesh) return;
+    if (cafeBoss._lastFrameT === totT) return;
+    cafeBoss._lastFrameT = totT;
+
+    const enterWps = [
+      getCafeWorldPos(0.1, 0, 5.2),
+      getCafeWorldPos(-0.2, 0, 1.4),
+      getCafeWorldPos(-0.7, 0, -0.35)
+    ];
+    const exitWps = [
+      getCafeWorldPos(-0.2, 0, 2.2),
+      getCafeWorldPos(0.1, 0, 6.2),
+      getCafeWorldPos(0.1, 0, 12.2)
+    ];
+
+    const moveAlong = (wps, speed) => {
+      if (cafeBoss.wpIdx >= wps.length) return true;
+      const tgt = wps[cafeBoss.wpIdx];
+      const dx = tgt.x - cafeBoss.x, dz = tgt.z - cafeBoss.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.25) {
+        cafeBoss.wpIdx++;
+        return cafeBoss.wpIdx >= wps.length;
+      }
+      const step = Math.min(dist, speed * dt);
+      cafeBoss.x += (dx / dist) * step;
+      cafeBoss.z += (dz / dist) * step;
+      cafeBoss.mesh.position.set(cafeBoss.x, cafeBoss.y, cafeBoss.z);
+      cafeBoss.mesh.rotation.y = Math.atan2(-dx, -dz);
+      cafeBoss.phase += dt * 7.5;
+      const ud = cafeBoss.mesh.userData;
+      if (ud && ud.legL && ud.legR) {
+        ud.legL.rotation.x = Math.sin(cafeBoss.phase) * 0.42;
+        ud.legR.rotation.x = -Math.sin(cafeBoss.phase) * 0.42;
+      }
+      return false;
+    };
+
+    if (cafeBoss.mode === 'ENTER') {
+      if (moveAlong(enterWps, 2.4)) {
+        cafeBoss.mode = 'RESTOCK';
+        cafeBoss.restockT = 0;
+        cafeBoss.restockDoneCount = 0;
+        const ud = cafeBoss.mesh.userData;
+        if (ud && ud.legL && ud.legR) { ud.legL.rotation.x = 0; ud.legR.rotation.x = 0; }
+      }
+    } else if (cafeBoss.mode === 'RESTOCK') {
+      cafeBoss.restockT += dt;
+      const total = Array.isArray(cafeDonutsWorld) ? cafeDonutsWorld.length : 0;
+      const dur = 2.2;
+      const prog = Math.min(1, cafeBoss.restockT / dur);
+      // Animated tilt/dip of the donut box toward the display case
+      if (cafeBoss.boxGroup) {
+        cafeBoss.boxGroup.position.y = 1.06 - Math.sin(prog * Math.PI) * 0.14;
+        cafeBoss.boxGroup.rotation.x = Math.sin(prog * Math.PI) * 0.28;
+      }
+      const targetCount = Math.ceil(prog * total);
+      while (cafeBoss.restockDoneCount < targetCount && cafeBoss.restockDoneCount < total) {
+        const dn = cafeDonutsWorld[cafeBoss.restockDoneCount];
+        if (dn && dn.group) {
+          _ensureDonutOrigTransform(dn);
+          dn.group.position.set(dn._origPosX, dn._origPosY, dn._origPosZ);
+          dn.group.rotation.set(dn._origRotX, dn._origRotY, dn._origRotZ);
+          dn._restockFrac = 0.05;
+          dn.group.scale.set(dn._origScaleX * 0.05, dn._origScaleY * 0.05, dn._origScaleZ * 0.05);
+          dn.group.visible = true;
+        }
+        const bi = Math.min(cafeBoss.boxDonuts.length - 1, cafeBoss.restockDoneCount);
+        if (cafeBoss.boxDonuts[bi]) cafeBoss.boxDonuts[bi].visible = false;
+        if (typeof AudioSys !== 'undefined') AudioSys.hit();
+        cafeBoss.restockDoneCount++;
+      }
+      // Smooth scale-in back to each donut's exact original size, position & rotation
+      for (let i = 0; i < total; i++) {
+        const dn = cafeDonutsWorld[i];
+        if (dn && dn.group && dn.group.visible && (dn._restockFrac || 0) < 1) {
+          _ensureDonutOrigTransform(dn);
+          const nf = Math.min(1, (dn._restockFrac || 0.05) + dt * 5.2);
+          dn._restockFrac = nf;
+          dn.group.scale.set(dn._origScaleX * nf, dn._origScaleY * nf, dn._origScaleZ * nf);
+        }
+      }
+      if (cafeBoss.restockT >= dur + 0.35) {
+        state.cafeJob.donutsEmpty = false;
+        _setDonutDisplayVisible(true);
+        if (cafeBoss.boxGroup) {
+          cafeBoss.boxGroup.position.y = 0.92;
+          cafeBoss.boxGroup.rotation.x = 0;
+        }
+        showToast('The Cafe Boss restocked the donut display case!');
+        if (state.inEspressoShop && state.cafeShopMode === 'donuts') updateCafeShopModeUI();
+        cafeBoss.mode = 'TALK_WAIT';
+        if (!cafeBoss.talkOpened) {
+          cafeBoss.talkOpened = true;
+          openCafeBossTalkModal();
+        }
+      }
+    } else if (cafeBoss.mode === 'EXIT') {
+      if (moveAlong(exitWps, 2.5)) {
+        scene.remove(cafeBoss.mesh);
+        if (typeof disposeObject3D === 'function') disposeObject3D(cafeBoss.mesh);
+        cafeBoss.mesh = null;
+        cafeBoss.boxGroup = null;
+        cafeBoss.boxDonuts = [];
+        cafeBoss.active = false;
+        cafeBoss.mode = 'DONE';
+      }
+    }
+  }

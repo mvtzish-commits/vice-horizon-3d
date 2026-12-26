@@ -142,7 +142,8 @@
     activeModal:null, timeMode:1,
     inWallShop:false, shopMode:'weapons', shopWallCursor:0, shopArmorCursor:0, shopAmmoCursor:0, shopAttachCursor:0, shopRecoil:0, pistolAttachments:{ laser:false, light:false }, inEspressoShop:false, cafeShopMode:'espresso', cafeDonutCursor:0, heldDonut:null, heldCoffee:null, coffeeDrinkAnim:0, inCashRegister:false, regPrevCamMode:'3P', regSessionTaken:0, regSessionAdded:0, regPocket:0, regDepositMode:false,
     playerTraits:{ empathy:5, fighter:5, courage:5, temper:5 },
-    cafeJob:{ stage:'idle', interviewDone:false, trainingDone:false, workerSentOff:false },
+    cafeOwned:false, cafeIncomeTimer:0,
+    cafeJob:{ stage:'idle', interviewDone:false, trainingDone:false, workerSentOff:false, donutsEmpty:false, donutDepleteTimer:-1, donutDeliveryTimer:-1, bossTalkDone:false },
     nitro:100, nitroActive:false, driftScore:0, driftTimer:0,
     airTimer:0, maxAirY:0, shakeAmp:0, goldReady:true, goldTimer:0,
     smoothCamDist: 5.6, smoothCamY: 2.75,
@@ -151,8 +152,8 @@
     lastHoverCheck: 0
   };
 
-  function saveProgress(){ try{localStorage.setItem('vh3d_save_v4',JSON.stringify({cash:state.cash,owned:WEAPONS.map(w=>w.owned),ammo:WEAPONS.map(w=>[w.ammo,w.reserve]),missionIdx:activeMissionIdx,pistolAttachments:state.pistolAttachments}));}catch(_){} }
-  function loadProgress(){ try{const r=localStorage.getItem('vh3d_save_v4')||localStorage.getItem('vh3d_save_v3');if(!r)return;const d=JSON.parse(r);if(typeof d.cash==='number')state.cash=d.cash; if(Array.isArray(d.ammo))d.ammo.forEach((a,i)=>{if(WEAPONS[i]&&a){WEAPONS[i].ammo=a[0];WEAPONS[i].reserve=a[1];}});if(Array.isArray(d.owned))d.owned.forEach((o,i)=>{if(WEAPONS[i]&&o)WEAPONS[i].owned=true;});if(typeof d.missionIdx==='number'&&d.missionIdx>=0)window._savedMissionIdx=d.missionIdx;if(d.pistolAttachments&&typeof d.pistolAttachments==='object'){state.pistolAttachments.laser=!!d.pistolAttachments.laser;state.pistolAttachments.light=!!d.pistolAttachments.light;}}catch(_){} }
+  function saveProgress(){ try{localStorage.setItem('vh3d_save_v4',JSON.stringify({cash:state.cash,owned:WEAPONS.map(w=>w.owned),ammo:WEAPONS.map(w=>[w.ammo,w.reserve]),missionIdx:activeMissionIdx,pistolAttachments:state.pistolAttachments,cafeOwned:!!state.cafeOwned}));}catch(_){} }
+  function loadProgress(){ try{const r=localStorage.getItem('vh3d_save_v4')||localStorage.getItem('vh3d_save_v3');if(!r)return;const d=JSON.parse(r);if(typeof d.cash==='number')state.cash=d.cash; if(Array.isArray(d.ammo))d.ammo.forEach((a,i)=>{if(WEAPONS[i]&&a){WEAPONS[i].ammo=a[0];WEAPONS[i].reserve=a[1];}});if(Array.isArray(d.owned))d.owned.forEach((o,i)=>{if(WEAPONS[i]&&o)WEAPONS[i].owned=true;});if(typeof d.missionIdx==='number'&&d.missionIdx>=0)window._savedMissionIdx=d.missionIdx;if(d.pistolAttachments&&typeof d.pistolAttachments==='object'){state.pistolAttachments.laser=!!d.pistolAttachments.laser;state.pistolAttachments.light=!!d.pistolAttachments.light;}if(typeof d.cafeOwned==='boolean')state.cafeOwned=d.cafeOwned;}catch(_){} }
   loadProgress();
 
   // =========================================================================

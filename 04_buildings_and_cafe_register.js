@@ -467,9 +467,10 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
     // =========================================================================
     function createBillTexture(color, valueLabel) {
       const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 512;
+      c.width = 512;
+      c.height = 1024;
       const g = c.getContext('2d');
+      g.scale(2, 2);
 
       const numOnly = String(valueLabel).replace(/[^0-9]/g, '');
 
@@ -488,7 +489,7 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       g.strokeRect(20, 20, 216, 472);
 
       // High-contrast dark oval badge on the FRONT visible half (unblocked by metal clip)
-      g.fillStyle = 'rgba(0, 0, 0, 0.70)';
+      g.fillStyle = 'rgba(0, 0, 0, 0.88)';
       g.beginPath();
       g.ellipse(128, 372, 108, 86, 0, 0, Math.PI * 2);
       g.fill();
@@ -509,7 +510,7 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       g.fillText(labelTxt, 128, 376);
 
       // Also repeat clearly with dark backing near back half
-      g.fillStyle = 'rgba(0, 0, 0, 0.62)';
+      g.fillStyle = 'rgba(0, 0, 0, 0.84)';
       g.beginPath();
       g.ellipse(128, 120, 88, 60, 0, 0, Math.PI * 2);
       g.fill();
@@ -521,9 +522,10 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
 
       const tex = new THREE.CanvasTexture(c);
       tex.anisotropy = 16;
-      tex.minFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
-      tex.generateMipmaps = false;
+      tex.generateMipmaps = true;
+      tex.needsUpdate = true;
       return tex;
     }
 
@@ -532,9 +534,10 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
     // =========================================================================
     function createCoinTexture(ringColor, coreColor, valueLabel) {
       const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
+      c.width = 512;
+      c.height = 512;
       const g = c.getContext('2d');
+      g.scale(2, 2);
 
       g.fillStyle = ringColor;
       g.beginPath();
@@ -557,17 +560,18 @@ function makeCanvasTex(w, h, draw, rx = 1, ry = 1) {
       g.font = `900 ${fSize}px Heebo, Arial, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.lineWidth = 10;
-      g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      g.lineWidth = 14;
+      g.strokeStyle = '#ffffff';
       g.strokeText(numOnly, 128, 134);
-      g.fillStyle = '#0b0f14';
+      g.fillStyle = '#05070a';
       g.fillText(numOnly, 128, 134);
 
       const tex = new THREE.CanvasTexture(c);
       tex.anisotropy = 16;
-      tex.minFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
-      tex.generateMipmaps = false;
+      tex.generateMipmaps = true;
+      tex.needsUpdate = true;
       return tex;
     }
 
@@ -3691,6 +3695,285 @@ function makeCanvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
     }
     // [Stage A] Apartments, police station, bank, and towers removed
   });
+
+  // =========================================================================
+  // MODULAR PLUG-AND-PLAY BUILDING FACTORY: createDonutFactory(THREE)
+  // Integrated from user's Low-Poly Donut Factory asset with:
+  // - Full walkable wall height & roofGroup (auto 1P indoors)
+  // - Auto-opening front double glass doors + interior divider red door
+  // - Real Cafe Cash Register model (createCafeCashRegister)
+  // - Full colliders, floorZones & Three.js r128 compatibility
+  // =========================================================================
+  function createDonutFactory(THREE) {
+    const group = new THREE.Group();
+    group.name = 'DonutFactory_LowPoly';
+    const roofGroup = new THREE.Group();
+    const colliders = [];
+    const floorZones = [];
+    const doors = [];
+    const lights = [];
+
+    const mats = {
+      floorFront: new THREE.MeshStandardMaterial({ color: 0xf4cfa0, flatShading: true, roughness: 0.85 }),
+      floorBack:  new THREE.MeshStandardMaterial({ color: 0xf6e6d4, flatShading: true, roughness: 0.85 }),
+      wallCream:  new THREE.MeshStandardMaterial({ color: 0xf7e3c8, flatShading: true, roughness: 0.8 }),
+      wallPink:   new THREE.MeshStandardMaterial({ color: 0xe8729b, flatShading: true, roughness: 0.75 }),
+      wallBrown:  new THREE.MeshStandardMaterial({ color: 0x9b6b52, flatShading: true, roughness: 0.8 }),
+      glass:      new THREE.MeshStandardMaterial({ color: 0x89b4c4, flatShading: true, transparent: true, opacity: 0.48, roughness: 0.18 }),
+      wood:       new THREE.MeshStandardMaterial({ color: 0xc48b5a, flatShading: true, roughness: 0.8 }),
+      metal:      new THREE.MeshStandardMaterial({ color: 0x9aa2a8, flatShading: true, metalness: 0.35, roughness: 0.5 }),
+      ovenDark:   new THREE.MeshStandardMaterial({ color: 0x373436, flatShading: true, roughness: 0.65 }),
+      doorRed:    new THREE.MeshStandardMaterial({ color: 0xc74b50, flatShading: true, roughness: 0.7 }),
+      plant:      new THREE.MeshStandardMaterial({ color: 0x7da355, flatShading: true, roughness: 0.85 }),
+      icingPink:  new THREE.MeshStandardMaterial({ color: 0xff7aa8, flatShading: true, roughness: 0.5 }),
+      icingChoc:  new THREE.MeshStandardMaterial({ color: 0x6e3f29, flatShading: true, roughness: 0.6 }),
+      dough:      new THREE.MeshStandardMaterial({ color: 0xe8be82, flatShading: true, roughness: 0.75 }),
+    };
+
+    function addDFBox(w, h, d, mat, x, y, z, opts = {}) {
+      const m = new THREE.Mesh(_getCachedBoxGeo(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.castShadow = opts.cast !== false;
+      m.receiveShadow = opts.recv !== false;
+      (opts.parent || group).add(m);
+      if (opts.collide) {
+        colliders.push({
+          minX: x - w / 2, maxX: x + w / 2,
+          minY: y - h / 2, maxY: y + h / 2,
+          minZ: z - d / 2, maxZ: z + d / 2
+        });
+      }
+      return m;
+    }
+
+    // Floors (flush at y=0..0.06 above sidewalk)
+    addDFBox(14, 0.06, 10, mats.floorFront, 0, 0.03, 6, { cast: false });
+    addDFBox(13, 0.06, 11, mats.floorBack, 0.5, 0.03, -4.5, { cast: false });
+    floorZones.push({ minX: -7, maxX: 7, minZ: 1, maxZ: 11, y: 0.06 });
+    floorZones.push({ minX: -6, maxX: 7, minZ: -10, maxZ: 1, y: 0.06 });
+
+    const wallH = 4.2;
+    const doorH = 2.65;
+    const transomH = wallH - doorH;
+
+    // Front wall segments around double-door opening (x: -1.1..+1.1)
+    addDFBox(5.9, wallH, 0.5, mats.wallCream, -4.05, wallH / 2, 11, { collide: true });
+    addDFBox(5.9, wallH, 0.5, mats.wallCream,  4.05, wallH / 2, 11, { collide: true });
+    // Transom above front doors
+    addDFBox(2.2, transomH, 0.5, mats.wallPink, 0, doorH + transomH / 2, 11);
+
+    // Pink corner pillars
+    addDFBox(0.85, wallH + 0.3, 0.85, mats.wallPink, -7, (wallH + 0.3) / 2, 11, { collide: true });
+    addDFBox(0.85, wallH + 0.3, 0.85, mats.wallPink,  7, (wallH + 0.3) / 2, 11, { collide: true });
+
+    // Front side walls
+    addDFBox(0.5, wallH, 10, mats.wallCream, -7, wallH / 2, 6, { collide: true });
+    addDFBox(0.5, wallH, 10, mats.wallPink,   7, wallH / 2, 6, { collide: true });
+
+    // Divider wall between Front & Back with doorway gap (x: -1.8..0.0)
+    addDFBox(5.2, wallH, 0.5, mats.wallCream, -4.4, wallH / 2, 1, { collide: true });
+    addDFBox(7.0, wallH, 0.5, mats.wallCream,  3.5, wallH / 2, 1, { collide: true });
+    addDFBox(1.8, transomH, 0.5, mats.wallCream, -0.9, doorH + transomH / 2, 1);
+
+    // Back Bakery walls
+    addDFBox(0.5, wallH, 11, mats.wallPink,  -6, wallH / 2, -4.5, { collide: true });
+    addDFBox(0.5, wallH, 11, mats.wallCream,  7, wallH / 2, -4.5, { collide: true });
+    addDFBox(13.5, wallH, 0.5, mats.wallCream, 0.5, wallH / 2, -10, { collide: true });
+
+    // ---- Automatic Opening Front Double Glass Doors ----
+    const fDoorState = { open: false, progress: 0, label: 'Donut Factory Entrance' };
+    const flPiv = new THREE.Group(); flPiv.position.set(-1.1, 0, 11);
+    const frPiv = new THREE.Group(); frPiv.position.set( 1.1, 0, 11);
+    addDFBox(1.06, doorH, 0.08, mats.glass, 0.53, doorH / 2, 0, { parent: flPiv, cast: false });
+    addDFBox(0.08, doorH, 0.12, mats.wallPink, 0.04, doorH / 2, 0, { parent: flPiv });
+    addDFBox(0.08, doorH, 0.12, mats.wallPink, 1.02, doorH / 2, 0, { parent: flPiv });
+    addDFBox(1.06, 0.14, 0.12, mats.wallPink, 0.53, 0.07, 0, { parent: flPiv });
+    addDFBox(1.06, 0.12, 0.12, mats.wallPink, 0.53, doorH - 0.06, 0, { parent: flPiv });
+
+    addDFBox(1.06, doorH, 0.08, mats.glass, -0.53, doorH / 2, 0, { parent: frPiv, cast: false });
+    addDFBox(0.08, doorH, 0.12, mats.wallPink, -0.04, doorH / 2, 0, { parent: frPiv });
+    addDFBox(0.08, doorH, 0.12, mats.wallPink, -1.02, doorH / 2, 0, { parent: frPiv });
+    addDFBox(1.06, 0.14, 0.12, mats.wallPink, -0.53, 0.07, 0, { parent: frPiv });
+    addDFBox(1.06, 0.12, 0.12, mats.wallPink, -0.53, doorH - 0.06, 0, { parent: frPiv });
+    group.add(flPiv, frPiv);
+    const fDoorCol = { minX: -1.1, maxX: 1.1, minY: 0, maxY: doorH, minZ: 10.75, maxZ: 11.25, active: true };
+    colliders.push(fDoorCol);
+    doors.push({
+      state: fDoorState,
+      pos: new THREE.Vector3(0, 1.3, 11),
+      collider: fDoorCol,
+      apply(p) {
+        flPiv.rotation.y = -p * 1.58;
+        frPiv.rotation.y =  p * 1.58;
+        fDoorCol.active = p < 0.6;
+      }
+    });
+
+    // ---- Automatic Opening Interior Divider Red Door ----
+    const bDoorState = { open: false, progress: 0, label: 'Bakery Door' };
+    const bPiv = new THREE.Group(); bPiv.position.set(-1.8, 0, 1);
+    addDFBox(1.76, doorH, 0.14, mats.doorRed, 0.88, doorH / 2, 0, { parent: bPiv });
+    addDFBox(0.10, 0.24, 0.22, mats.metal, 1.52, 1.15, 0, { parent: bPiv, cast: false });
+    group.add(bPiv);
+    const bDoorCol = { minX: -1.8, maxX: 0.0, minY: 0, maxY: doorH, minZ: 0.75, maxZ: 1.25, active: true };
+    colliders.push(bDoorCol);
+    doors.push({
+      state: bDoorState,
+      pos: new THREE.Vector3(-0.9, 1.3, 1),
+      collider: bDoorCol,
+      apply(p) {
+        bPiv.rotation.y = -p * 1.55;
+        bDoorCol.active = p < 0.6;
+      }
+    });
+
+    // Signboard "DONUT FACTORY" (Three.js r128 compatible)
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 160;
+    const ctx = signCanvas.getContext('2d');
+    ctx.fillStyle = '#e8729b';
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = '#fff5e8';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 496, 144);
+    ctx.fillStyle = '#ffe99e';
+    ctx.font = '900 68px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('DONUT', 256, 76);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 44px sans-serif';
+    ctx.fillText('FACTORY', 256, 130);
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    if (typeof THREE.sRGBEncoding !== 'undefined') signTex.encoding = THREE.sRGBEncoding;
+    const signMesh = new THREE.Mesh(
+      _getCachedBoxGeo(5.6, 1.5, 0.35),
+      new THREE.MeshStandardMaterial({ map: signTex, flatShading: true })
+    );
+    signMesh.position.set(0, 3.65, 11.42);
+    signMesh.castShadow = true;
+    group.add(signMesh);
+
+    // Exterior bushes
+    [[-5.2, 11.9], [-3.8, 11.9], [3.6, 11.9], [5.4, 11.9]].forEach(([bx, bz]) => {
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), mats.plant);
+      bush.position.set(bx, 0.45, bz);
+      bush.castShadow = true;
+      group.add(bush);
+    });
+
+    // Helper: Low-poly Donut
+    function makeDonut(icingMat, dx, dy, dz, scale = 0.22) {
+      const dg = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.TorusGeometry(scale, scale * 0.42, 6, 10), mats.dough);
+      base.rotation.x = Math.PI / 2;
+      const glaze = new THREE.Mesh(new THREE.TorusGeometry(scale, scale * 0.45, 6, 10), icingMat);
+      glaze.rotation.x = Math.PI / 2;
+      glaze.position.y = scale * 0.16;
+      dg.add(base, glaze);
+      dg.position.set(dx, dy, dz);
+      dg.castShadow = false;
+      group.add(dg);
+    }
+
+    // Counter & Glass Display Case
+    addDFBox(5.6, 1.05, 1.3, mats.wallCream, 2.2, 0.56, 6.2, { collide: true });
+    addDFBox(3.2, 0.85, 1.15, mats.glass, 1.3, 1.49, 6.2, { cast: false });
+
+    // Real Cafe Cash Register Model placed on Donut Factory counter!
+    let cashRegAsset = null;
+    if (typeof createCafeCashRegister === 'function') {
+      try {
+        cashRegAsset = createCafeCashRegister(THREE);
+        cashRegAsset.group.position.set(4.15, 1.085, 6.2);
+        cashRegAsset.group.rotation.y = Math.PI;
+        cashRegAsset.group.scale.setScalar(1.22);
+        group.add(cashRegAsset.group);
+      } catch (_) {}
+    }
+    if (!cashRegAsset) {
+      addDFBox(0.8, 0.65, 0.7, mats.metal, 4.2, 1.41, 6.2);
+    }
+
+    // Donuts inside display case
+    const icings = [mats.icingPink, mats.icingChoc, mats.icingPink];
+    for (let i = 0; i < 9; i++) {
+      makeDonut(icings[i % 3], 0.1 + (i % 3) * 1.1, 1.29, 5.9 + Math.floor(i / 3) * 0.35, 0.18);
+    }
+
+    // Drinks / Pastry Shelves on right wall
+    addDFBox(1.1, 2.1, 2.8, mats.metal, 6.1, 1.08, 4.2, { collide: true });
+    addDFBox(0.8, 1.8, 2.2, mats.wood,  6.2, 0.93, 8.2, { collide: true });
+
+    // Seating Tables
+    function makeTable(tx, tz) {
+      addDFBox(1.5, 0.14, 1.5, mats.wood, tx, 0.88, tz, { collide: true });
+      addDFBox(0.22, 0.85, 0.22, mats.metal, tx, 0.45, tz);
+      [[-0.95, 0], [0.95, 0]].forEach(([ox, oz]) => {
+        addDFBox(0.55, 0.12, 0.55, mats.wallPink, tx + ox, 0.52, tz + oz);
+        addDFBox(0.55, 0.65, 0.12, mats.wallPink, tx + ox, 0.87, tz + oz - 0.22);
+      });
+    }
+    makeTable(-4.2, 5.5);
+    makeTable(-4.2, 8.8);
+
+    // Back Bakery: Oven + Chimney poking cleanly through the roof
+    addDFBox(2.7, 2.5, 2.1, mats.ovenDark, 1.2, 1.28, -8.5, { collide: true });
+    addDFBox(0.7, 3.2, 0.7, mats.metal,    1.2, 3.65, -8.5);
+
+    // Prep Tables
+    addDFBox(3.4, 0.95, 1.6, mats.metal, 0.8, 0.51, -4.5, { collide: true });
+    addDFBox(2.8, 0.95, 1.2, mats.metal, 4.8, 0.51, -7.2, { collide: true });
+    addDFBox(0.9, 0.12, 0.6, mats.wood,  0.5, 1.05, -4.5);
+    makeDonut(mats.icingPink, 1.5, 1.11, -4.5, 0.17);
+    makeDonut(mats.icingChoc, 2.0, 1.11, -4.5, 0.17);
+
+    // Storage shelves & Fridge
+    addDFBox(1.1, 2.2, 3.2, mats.metal, -5.1, 1.13, -5.2, { collide: true });
+    addDFBox(1.4, 2.2, 1.4, mats.metal,  6.0, 1.13, -8.8, { collide: true });
+
+    // Roof (roofGroup for auto 1P camera indoors)
+    addDFBox(15.2, 0.35, 11.4, mats.wallBrown, 0,   wallH + 0.175,  6,   { parent: roofGroup });
+    addDFBox(14.2, 0.35, 12.2, mats.wallBrown, 0.5, wallH + 0.175, -4.5, { parent: roofGroup });
+    group.add(roofGroup);
+
+    // Interior warm ambient lights (lightweight PointLights)
+    const lFront = new THREE.PointLight(0xfff1dc, 0.9, 14, 1.5);
+    lFront.position.set(0, 3.6, 6);
+    group.add(lFront); lights.push(lFront);
+    const lBack = new THREE.PointLight(0xfff5e6, 0.8, 13, 1.5);
+    lBack.position.set(0.5, 3.6, -4.5);
+    group.add(lBack); lights.push(lBack);
+
+    function update(dt) {
+      const k = Math.min(1, dt * 8.5);
+      for (const d of doors) {
+        const tgt = d.state.open ? 1 : 0;
+        if (Math.abs(tgt - d.state.progress) > 0.002) {
+          d.state.progress += (tgt - d.state.progress) * k;
+          d.apply(d.state.progress);
+        }
+      }
+    }
+
+    return {
+      group,
+      roofGroup,
+      colliders,
+      floorZones,
+      doors,
+      lights,
+      cashRegister: cashRegAsset,
+      update
+    };
+  }
+
   // [Stage A] buildAmmuNationInterior() removed — only buildModShop() remains
   buildModShop();
+  const DONUT_FACTORY_POS = { x: -50, z: 48 };
+  const donutFactoryBldg = mountModularBuilding(createDonutFactory(THREE), DONUT_FACTORY_POS.x, 0.22, DONUT_FACTORY_POS.z, 'DonutFactory', Math.PI);
+  if (typeof addInteriorZone === 'function') {
+    addInteriorZone(DONUT_FACTORY_POS.x, DONUT_FACTORY_POS.z, 14.5, 21.5, 'Donut Factory');
+  }
+
 

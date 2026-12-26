@@ -954,6 +954,7 @@
     b.position.set(x+0.92,6.42,z); scene.add(b); lampBulbs.push(b);
     const cone=new THREE.Mesh(new THREE.ConeGeometry(3.2,6.4,10,1,true),new THREE.MeshBasicMaterial({color:0xfef08a,transparent:true,opacity:0.08,side:THREE.DoubleSide,depthWrite:false}));
     cone.position.set(x+0.92,3.2,z); cone.visible=state.timeMode>0; scene.add(cone); lampCones.push(cone);
+    addCol(x, z, 0.44, 0.44, 0, 6.6);
   }
   function addPalmTree(x,z){
     const g=new THREE.Group(); g.position.set(x,0,z);
@@ -972,6 +973,7 @@
       frond.rotation.y=a; frond.rotation.x=0.45; g.add(frond);
     }
     scene.add(g);
+    addCol(x, z, 0.62, 0.62, 0, 6.5);
   }
 
   function buildAmmuNationInterior() {
