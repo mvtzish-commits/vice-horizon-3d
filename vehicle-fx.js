@@ -228,7 +228,7 @@ const AudioSys = {
   createPanner(x=0, y=0, z=0, opts={}) {
     if (!this.ctx || typeof this.ctx.createPanner !== 'function') return null;
     const p = this.ctx.createPanner();
-    try { p.panningModel = opts.panningModel || 'HRTF'; } catch (_) { p.panningModel = 'equalpower'; }
+    try { p.panningModel = opts.panningModel || 'equalpower'; } catch (_) { p.panningModel = 'equalpower'; }
     p.distanceModel = opts.distanceModel || 'inverse';
     p.refDistance = (opts.refDistance !== undefined) ? opts.refDistance : 8;
     p.maxDistance = (opts.maxDistance !== undefined) ? opts.maxDistance : 260;
@@ -821,9 +821,11 @@ const THREE = globalThis.THREE;
 
 let cfg = {};
 let _getGroundHeight = () => 0;
+let _isTwoWheeler = (v) => !!(v && (v.vehType === 'bike' || v.vehType === 'moto' || v.vehType === 'scooter' || v.vehType === 'bicycle' || v.vehType === 'bike500' || v.vehType === 'dirtbike'));
 function bindWheelSuspensionDeps(deps = {}) {
   if (deps.cfg !== undefined) cfg = deps.cfg;
   if (deps.getGroundHeight) _getGroundHeight = deps.getGroundHeight;
+  if (deps.isTwoWheeler) _isTwoWheeler = deps.isTwoWheeler;
 }
 const WheelSuspension = {
   getProfile(v) {
@@ -898,7 +900,7 @@ const WheelSuspension = {
   },
 
   step(v, dt, vf, accelF, latAccel, isFlippedOrTumbling, applyChassisRollFn) {
-    if (!v || v.vehType === 'chopper' || isTwoWheeler(v)) return { pitch: 0, roll: 0, heave: 0 };
+    if (!v || v.vehType === 'chopper' || _isTwoWheeler(v)) return { pitch: 0, roll: 0, heave: 0 };
     const susp = this.ensure(v);
     const cfg = v._suspCfg || this.getProfile(v);
     const sp = v.spec || {};
@@ -926,7 +928,7 @@ const WheelSuspension = {
 
     const cosY = Math.cos(v.yaw || 0);
     const sinY = Math.sin(v.yaw || 0);
-    const subSteps = dt > 0.022 ? 2 : 1;
+    const subSteps = dt > 0.036 ? 2 : 1;
     const h = Math.min(0.025, dt / subSteps);
 
     // Dynamic weight transfer targets from longitudinal accel/brake & cornering lateral G
@@ -1320,9 +1322,14 @@ const VH_PBR = (function() {
           const ht = _clamp01(0.20 * macro + 0.30 * med + 0.50 * fine);
           const i = y * S + x;
           h[i] = ht;
-          // Genuinely matte asphalt (0.85..0.97) with subtle quartz variation
-          const fleck = (fine > 0.96 && grain > 0.5) ? 0.08 : 0.0;
-          rArr[i] = _clamp01(0.92 - ht * 0.06 - fleck);
+          // Hairline weathered asphalt cracks for crisp macro breakup
+          const crackF = _fbm(u, v, 6, 3, 157);
+          const isCrack = Math.abs(crackF - 0.5) < 0.0055 ? 1.0 : 0.0;
+          if (isCrack) h[i] = _clamp01(ht * 0.42);
+          // Matte mineral asphalt with subtle quartz fleck & polished tire-wear variation
+          const fleck = (fine > 0.94 && grain > 0.45) ? 0.12 : 0.0;
+          const wear = (macro > 0.58) ? 0.07 : 0.0;
+          rArr[i] = _clamp01(0.90 - ht * 0.07 - fleck - wear + isCrack * 0.09);
           // Subtle isotropic albedo blend
           let cr = bRgb[0], cg = bRgb[1], cb = bRgb[2];
           if (fine < 0.28) {
@@ -1334,7 +1341,7 @@ const VH_PBR = (function() {
             cg = sRgb[1] * 0.45 + bRgb[1] * 0.55;
             cb = sRgb[2] * 0.45 + bRgb[2] * 0.55;
           }
-          const shade = 0.92 + (macro - 0.5) * 0.12 + (med - 0.5) * 0.08;
+          const shade = (0.90 + (macro - 0.5) * 0.15 + (med - 0.5) * 0.11) * (isCrack ? 0.58 : 1.0);
           const idx = i * 4;
           d[idx]     = Math.min(255, Math.max(0, cr * shade));
           d[idx + 1] = Math.min(255, Math.max(0, cg * shade));
@@ -1374,13 +1381,18 @@ const VH_PBR = (function() {
           const micro = _hash2(x, y, S, 113);
           const pore = micro < 0.04 ? 0.25 : 0.0;
           const crackNoise = _fbm(u, v, 5, 3, 193);
-          const crack = (ca > 0 && Math.abs(crackNoise - 0.5) < (0.003 + ca * 0.008)) ? 1.0 : 0.0;
-          let ht = 0.50 + (blotch - 0.5) * 0.18 + (grit - 0.5) * 0.18 + (micro - 0.5) * 0.10 - pore * 0.5;
-          if (crack) ht *= 0.68;
+          const crack = (ca > 0 && Math.abs(crackNoise - 0.5) < (0.0035 + ca * 0.009)) ? 1.0 : 0.0;
+          // Subtle sidewalk/slab expansion joints (tileable)
+          const joint = (x % 128 < 2 || y % 128 < 2) ? 1.0 : 0.0;
+          // Soft bottom-edge weathering / urban grime gradient
+          const grime = Math.max(0, 1.0 - v * 2.8) * 0.16 * (0.6 + blotch * 0.6);
+          let ht = 0.50 + (blotch - 0.5) * 0.20 + (grit - 0.5) * 0.20 + (micro - 0.5) * 0.10 - pore * 0.5;
+          if (crack) ht *= 0.62;
+          if (joint) ht *= 0.45;
           const i = y * S + x;
           h[i] = _clamp01(ht);
-          rArr[i] = _clamp01(0.84 + (0.5 - blotch) * 0.16 + (crack ? 0.14 : 0) + (pore > 0 ? 0.1 : 0));
-          const shade = (0.86 + blotch * 0.22 + (micro - 0.5) * 0.08) * (crack ? (1.0 - ca * 2.2) : 1.0) * (pore > 0 ? 0.85 : 1.0);
+          rArr[i] = _clamp01(0.82 + (0.5 - blotch) * 0.18 + (crack ? 0.15 : 0) + (joint ? 0.14 : 0) + (pore > 0 ? 0.1 : 0));
+          const shade = (0.86 + blotch * 0.22 + (micro - 0.5) * 0.09 - grime) * (crack ? (1.0 - ca * 2.4) : 1.0) * (joint ? 0.72 : 1.0) * (pore > 0 ? 0.84 : 1.0);
           const idx = i * 4;
           d[idx]     = Math.min(255, Math.max(0, bRgb[0] * shade));
           d[idx + 1] = Math.min(255, Math.max(0, bRgb[1] * shade));
@@ -1681,12 +1693,20 @@ const THREE = globalThis.THREE;
 
 let scene = null;
 let _getGroundHeight = () => 0;
+let _isTwoWheeler = (v) => !!(v && (v.vehType === 'bike' || v.vehType === 'moto' || v.vehType === 'scooter' || v.vehType === 'bicycle' || v.vehType === 'bike500' || v.vehType === 'dirtbike'));
+let _resolveCol = null;
+let _disposeObject3D = null;
+let _particleDebris = null;
 function bindVehicleDamageDeps(deps = {}) {
   if (deps.scene !== undefined) scene = deps.scene;
   if (deps.getGroundHeight) _getGroundHeight = deps.getGroundHeight;
+  if (deps.isTwoWheeler) _isTwoWheeler = deps.isTwoWheeler;
+  if (deps.resolveCol) _resolveCol = deps.resolveCol;
+  if (deps.disposeObject3D) _disposeObject3D = deps.disposeObject3D;
+  if (deps.ParticleDebrisSystem) _particleDebris = deps.ParticleDebrisSystem;
 }
 const VehicleDamageFX = (() => {
-  const MAX_FLYING = 28;
+  const MAX_FLYING = globalThis.VH_IS_MOBILE ? 12 : 20;
   const flyingParts = [];
   const _vHit = new THREE.Vector3();
   const _vWorldPos = new THREE.Vector3();
@@ -1695,7 +1715,7 @@ const VehicleDamageFX = (() => {
   function _canDeform(v) {
     if (!v || !v.chassis || !v.chassis.userData || !v.chassis.userData.damageMeta) return false;
     if (v.vehType === 'tank' || v.vehType === 'apc' || v.vehType === 'chopper') return false;
-    if (typeof isTwoWheeler === 'function' && isTwoWheeler(v)) return false;
+    if (_isTwoWheeler(v)) return false;
     return true;
   }
 
@@ -1743,13 +1763,14 @@ const VehicleDamageFX = (() => {
       const old = flyingParts.shift();
       if (old && old.mesh) {
         scene.remove(old.mesh);
-        disposeObject3D(old.mesh);
+        if (_disposeObject3D) _disposeObject3D(old.mesh);
       }
     }
     flyingParts.push(entry);
 
-    if (typeof ParticleDebrisSystem !== 'undefined' && ParticleDebrisSystem.emitSparks) {
-      ParticleDebrisSystem.emitSparks(_vWorldPos.x, _vWorldPos.y, _vWorldPos.z, nx, 0.7, nz, isExplosion ? 18 : 10, 9.5, 0.85);
+    const _pd = _particleDebris || globalThis.ParticleDebrisSystem;
+    if (_pd && _pd.emitSparks) {
+      _pd.emitSparks(_vWorldPos.x, _vWorldPos.y, _vWorldPos.z, nx, 0.7, nz, isExplosion ? 18 : 10, 9.5, 0.85);
     }
   }
 
@@ -1917,7 +1938,7 @@ const VehicleDamageFX = (() => {
       if (p.life <= 0) {
         if (p.mesh) {
           scene.remove(p.mesh);
-          disposeObject3D(p.mesh);
+          if (_disposeObject3D) _disposeObject3D(p.mesh);
         }
         flyingParts.splice(i, 1);
         continue;
@@ -1928,8 +1949,8 @@ const VehicleDamageFX = (() => {
       p.y += p.vy * dt;
 
       // Soft wall bounce
-      if (typeof resolveCol === 'function') {
-        const mc = resolveCol(nx, nz, 0.55, p.y);
+      if (_resolveCol) {
+        const mc = _resolveCol(nx, nz, 0.55, p.y);
         p.x = mc.x; p.z = mc.z;
         if (mc.hit) {
           p.vx *= -0.45; p.vz *= -0.45;
@@ -1982,7 +2003,7 @@ const THREE = globalThis.THREE;
 
 let scene = null;
 const _deferredMeshes = [];
-function _safeSceneAdd(m) { if (scene) _safeSceneAdd(m); else _deferredMeshes.push(m); }
+function _safeSceneAdd(m) { if (scene) scene.add(m); else _deferredMeshes.push(m); }
 let _getGroundHeight = () => 0;
 function bindParticleDebrisDeps(deps = {}) {
   if (deps.scene !== undefined) {
@@ -2266,7 +2287,7 @@ const THREE = globalThis.THREE;
 
 let scene = null;
 const _deferredDecals = [];
-function _safeSceneAddDecal(m) { if (scene) _safeSceneAddDecal(m); else _deferredDecals.push(m); }
+function _safeSceneAddDecal(m) { if (scene) scene.add(m); else _deferredDecals.push(m); }
 let _getGroundHeight = () => 0;
 function bindDecalSystemDeps(deps = {}) {
   if (deps.scene !== undefined) {

@@ -25,3 +25,32 @@ Includes all fixes & optimizations:
 
 Run locally via HTTP server:
   python3 -m http.server 8080
+
+
+Additional Critical Fixes Applied (Car-Entry Crash & Lag Patch):
+- Fixed WheelSuspension.step ReferenceError (isTwoWheeler was never bound from game.js)
+  which silently aborted the rest of animate() on every frame while driving/moving cars.
+- Fixed ParticleDebrisSystem._safeSceneAdd and DecalSystem._safeSceneAddDecal infinite
+  recursions (RangeError: Maximum call stack size exceeded) -> scene.add(m).
+- Fixed VehicleDamageFX missing bindings (isTwoWheeler, resolveCol, disposeObject3D,
+  ParticleDebrisSystem) and capped MAX_FLYING debris (12 mobile / 20 desktop).
+- Disabled DynamicCubemapFX runtime CubeCamera by default to eliminate car-entry shader
+  recompilation stalls (needsUpdate = true) and WebGL feedback-loop crashes.
+- Switched AudioSys default 3D PannerNode from HRTF to equalpower to reduce audio CPU lag.
+- Halved PlanarRefl RT resolution (256px PC / 128px mobile), throttled road updates,
+  and stopped reflections when _vhPerfGov tier >= 1.
+- Disabled heavy NeonBloom SSAO by default (and GodRays on mobile), keeping crisp bloom +
+  color grading + FXAA fast on both PC and phone.
+- Removed duplicate DynamicSky.update call per frame and isolated WheelSuspension.step
+  errors with try/catch guards.
+
+Additional Fixes Applied (GC & Shader Recompilation Stutter Patch):
+- Eliminated runtime light.visible shader recompilation stalls by keeping
+  muzzlePtLight, custom building lights (cb.bldg.lights), _pistolTacLight,
+  and vhHead permanently visible and toggling .intensity instead.
+- Added renderer.compile(scene, camera) pre-compilation when starting the game
+  to prevent first-view shader compile hitches.
+- Reused pre-allocated scratch vectors/quaternions (_vhTmpV4..V8, _vhTmpQ2)
+  across animate() shop cameras, drive-by aiming, tank/APC/chopper turret
+  tracking, crosshair projection, and NPC/police/soldier/chopper shot tracers
+  to eliminate per-frame GC allocation spikes.

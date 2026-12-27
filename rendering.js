@@ -417,7 +417,9 @@ const DynamicCubemapFX = (() => {
     forceFlag = false;
   }
 
+  let _enabled = false;
   function update(r, sc) {
+    if (!_enabled) return;
     if (!r || !sc || !state || !state.started) return;
     if (window._vhPerfGov && window._vhPerfGov.tier >= 1) return;
     if (!_ensureInit(r)) return;
@@ -487,7 +489,7 @@ const DynamicCubemapFX = (() => {
     }
   }
 
-  return { update, forceUpdate, handleContextRestored };
+  return { update, forceUpdate, handleContextRestored, setEnabled(v){ _enabled = !!v; if (!_enabled) _releaseActive(); }, isEnabled(){ return _enabled; } };
 })();
 
 return { DynamicCubemapFX, bindDynamicCubemapDeps };
@@ -705,8 +707,8 @@ function bindNeonBloomDeps(deps = {}) {
 }
 const NeonBloom = (function(){
   let enabled = true;
-  let godRaysEnabled = true;
-  let ssaoEnabled = true;
+  let godRaysEnabled = !isMobile;
+  let ssaoEnabled = false;
   let atmoFogEnabled = true;
   let colorGradeEnabled = true;
   let fxaaEnabled = true;
@@ -1462,11 +1464,14 @@ const NeonBloom = (function(){
   function getTimeParams() {
     const tm = (typeof state !== 'undefined' && state) ? (state.timeMode | 0) : 1;
     if (tm === 0) {
-      return { threshold: 0.78, knee: 0.25, neonBoost: 0.58, strength: 0.36, ssaoStrength: 0.72 };
+      // Crisp, natural daylight with restrained bloom and strong architectural grounding
+      return { threshold: 0.88, knee: 0.18, neonBoost: 0.42, strength: 0.22, ssaoStrength: 0.90 };
     } else if (tm === 2) {
-      return { threshold: 0.45, knee: 0.36, neonBoost: 1.25, strength: 0.85, ssaoStrength: 0.52 };
+      // High-contrast neon night pop without washing out dark shadows
+      return { threshold: 0.42, knee: 0.34, neonBoost: 1.32, strength: 0.88, ssaoStrength: 0.56 };
     }
-    return { threshold: 0.60, knee: 0.32, neonBoost: 0.92, strength: 0.62, ssaoStrength: 0.64 };
+    // Golden-hour / Vice City sunset glow
+    return { threshold: 0.58, knee: 0.30, neonBoost: 0.98, strength: 0.64, ssaoStrength: 0.68 };
   }
 
   function getColorGradeParams() {
@@ -1474,17 +1479,17 @@ const NeonBloom = (function(){
     const wm = (typeof weatherMode !== 'undefined') ? (weatherMode | 0) : 0;
     let contrast = 1.07, saturation = 1.13, lift = -0.006, vigStr = 0.27, vigRad = 0.74;
     if (tm === 0) {
-      contrast = 1.045; saturation = 1.09; lift = 0.0; vigStr = 0.20; vigRad = 0.78;
-      _cgShadowTint.setRGB(0.985, 1.0, 1.025);
-      _cgHighlightTint.setRGB(1.035, 1.012, 0.962);
+      contrast = 1.14; saturation = 1.14; lift = -0.018; vigStr = 0.24; vigRad = 0.76;
+      _cgShadowTint.setRGB(0.935, 0.975, 1.045);
+      _cgHighlightTint.setRGB(1.045, 1.005, 0.935);
     } else if (tm === 2) {
-      contrast = 1.10; saturation = 1.12; lift = -0.012; vigStr = 0.34; vigRad = 0.70;
-      _cgShadowTint.setRGB(0.94, 0.99, 1.065);
-      _cgHighlightTint.setRGB(1.03, 0.975, 1.045);
+      contrast = 1.12; saturation = 1.16; lift = -0.014; vigStr = 0.35; vigRad = 0.69;
+      _cgShadowTint.setRGB(0.928, 0.985, 1.078);
+      _cgHighlightTint.setRGB(1.042, 0.968, 1.055);
     } else {
-      contrast = 1.08; saturation = 1.14; lift = -0.006; vigStr = 0.28; vigRad = 0.73;
-      _cgShadowTint.setRGB(0.978, 0.962, 1.045);
-      _cgHighlightTint.setRGB(1.06, 0.992, 0.925);
+      contrast = 1.095; saturation = 1.17; lift = -0.006; vigStr = 0.27; vigRad = 0.74;
+      _cgShadowTint.setRGB(0.965, 0.952, 1.058);
+      _cgHighlightTint.setRGB(1.072, 0.988, 0.915);
     }
     if (wm === 1) {
       saturation *= 0.93; contrast += 0.02; vigStr += 0.04;
@@ -1499,19 +1504,20 @@ const NeonBloom = (function(){
   function getAtmoFogParams() {
     const tm = (typeof state !== 'undefined' && state) ? (state.timeMode | 0) : 1;
     const wm = (typeof weatherMode !== 'undefined') ? (weatherMode | 0) : 0;
-    let fogHex = 0x463d58, horizonHex = 0xd96b58, sunHex = 0xff9e54;
-    let density = 0.0062, heightFalloff = 0.062, fogStart = 15.0;
-    let distScatter = 0.0024, miePower = 6.5, mieStrength = 0.56;
+    // Horizon colors matched seamlessly to DynamicSky PRESETS
+    let fogHex = 0x5c365c, horizonHex = 0xef6c4d, sunHex = 0xffa040;
+    let density = 0.0058, heightFalloff = 0.060, fogStart = 16.0;
+    let distScatter = 0.0023, miePower = 6.2, mieStrength = 0.58;
     _afSunDir.set(65, 24, 50).normalize();
     if (tm === 0) {
-      fogHex = 0x7cb3e8; horizonHex = 0x9ad0ff; sunHex = 0xfff1c9;
-      density = 0.0044; heightFalloff = 0.068; fogStart = 18.0;
-      distScatter = 0.0017; miePower = 8.0; mieStrength = 0.34;
+      fogHex = 0x8cc2f2; horizonHex = 0xc6e6ff; sunHex = 0xfff4cf;
+      density = 0.0038; heightFalloff = 0.066; fogStart = 20.0;
+      distScatter = 0.0015; miePower = 8.2; mieStrength = 0.30;
       _afSunDir.set(65, 58, 50).normalize();
     } else if (tm === 2) {
-      fogHex = 0x101c38; horizonHex = 0x1f325c; sunHex = 0x78a7f5;
-      density = 0.0068; heightFalloff = 0.072; fogStart = 16.0;
-      distScatter = 0.0022; miePower = 9.0; mieStrength = 0.24;
+      fogHex = 0x0e1d3d; horizonHex = 0x162d54; sunHex = 0x86b4ff;
+      density = 0.0064; heightFalloff = 0.070; fogStart = 17.0;
+      distScatter = 0.0021; miePower = 8.8; mieStrength = 0.26;
       _afSunDir.set(65, 54, 50).normalize();
     }
     _afFogColor.setHex(fogHex);
@@ -2358,7 +2364,7 @@ function bindPlanarReflDeps(deps = {}) {
 }
 const PlanarRefl = (function(){
   let enabled = localStorage.getItem('vh_refl') !== '0';
-  let currentSize = (isMobile || localStorage.getItem('vh_q') === 'low') ? 256 : 512;
+  let currentSize = (isMobile || localStorage.getItem('vh_q') === 'low') ? 128 : 256;
   const _vCam = new THREE.PerspectiveCamera();
   const _refPos = new THREE.Vector3();
   const _camPos = new THREE.Vector3();
@@ -2612,13 +2618,13 @@ const PlanarRefl = (function(){
   }
 
   function updateAndRender(renderer, scene, camera, timeSec){
-    if (!enabled) {
+    if (!enabled || (window._vhPerfGov && window._vhPerfGov.tier >= 1)) {
       for (let i = 0; i < _allMeshes.length; i++) _allMeshes[i].visible = false;
       return;
     }
     const wMode = (typeof weatherMode !== 'undefined') ? weatherMode : 0;
     const tMode = (typeof state !== 'undefined' && state) ? state.timeMode : 0;
-    const wet = wMode === 2 ? 1.0 : (wMode === 1 ? 0.82 : 0.22);
+    const wet = wMode === 2 ? 1.0 : (wMode === 1 ? 0.88 : 0.16);
     const night = tMode === 2 ? 1.0 : (tMode === 1 ? 0.35 : 0.0);
 
     // Update uniforms and hide all reflective meshes & viewmodel/rain during reflection passes
@@ -2647,22 +2653,34 @@ const PlanarRefl = (function(){
     if (_rfxGroup) _rfxGroup.visible = false;
 
     const isLow = (typeof vhQuality !== 'undefined' && vhQuality === 'low') || isMobile;
-    const _reflFrame = updateAndRender._f = ((updateAndRender._f || 0) + 1) & 1023;
+    // Shared 4-frame render stagger (coordinated with shadow map in game.js):
+    // Frame 0: Shadow Map only (skip PlanarRefl)
+    // Frame 1: Road Reflection only (skipped in clear/dry weatherMode === 0)
+    // Frame 2: Fountain / Ocean Reflections only
+    // Frame 3: Main pass only (skip PlanarRefl)
+    const _cycle = (typeof window !== 'undefined' && typeof window._vhRenderFrame === 'number')
+      ? (window._vhRenderFrame & 3)
+      : ((updateAndRender._f = ((updateAndRender._f || 0) + 1) & 3));
     const _pRefX = (camera && camera.position) ? camera.position.x : 0;
     const _pRefZ = (camera && camera.position) ? camera.position.z : 0;
     let roadRendered = false;
+    const _doRoad = (_cycle === 1) && (wMode > 0);
+    const _doWater = (_cycle === 2);
 
-    for (let i = 0; i < _layers.length; i++) {
-      const layer = _layers[i];
-      if (layer.highOnly && isLow) continue;
-      if (layer.name === 'road' && isLow && (_reflFrame & 1) !== 0) continue;
-      if (layer.name === 'ocean' && layer.highOnly && (_reflFrame & 1) !== 0) continue;
-      if (layer.name === 'fountain' && (_reflFrame & 1) !== 0) {
-        const _fdx = _pRefX - 46, _fdz = _pRefZ - 46;
-        if (_fdx * _fdx + _fdz * _fdz > 1225) continue;
+    if (_doRoad || _doWater) {
+      for (let i = 0; i < _layers.length; i++) {
+        const layer = _layers[i];
+        if (layer.highOnly && isLow) continue;
+        if (layer.name === 'road' && !_doRoad) continue;
+        if (layer.name === 'ocean' && !_doWater) continue;
+        if (layer.name === 'fountain') {
+          if (!_doWater) continue;
+          const _fdx = _pRefX - 46, _fdz = _pRefZ - 46;
+          if (_fdx * _fdx + _fdz * _fdz > 1225) continue;
+        }
+        const ok = renderLayer(layer, renderer, scene, camera);
+        if (ok && layer.name === 'road') roadRendered = true;
       }
-      const ok = renderLayer(layer, renderer, scene, camera);
-      if (ok && layer.name === 'road') roadRendered = true;
     }
 
     // Restore rain / viewmodel and show reflective meshes
@@ -2698,7 +2716,7 @@ const PlanarRefl = (function(){
   }
 
   function setQuality(q){
-    const next = (q === 'low' || isMobile) ? 256 : 512;
+    const next = (q === 'low' || isMobile) ? 128 : 256;
     if (next === currentSize) return;
     currentSize = next;
     for (let i = 0; i < _layers.length; i++) {

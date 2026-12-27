@@ -4,49 +4,49 @@
   const isMobile = !!window.VH_IS_MOBILE;
   const DynamicSky = (() => {
     const PRESETS = [
-      // 0: Day (crisp azure zenith -> soft sky blue -> luminous horizon)
+      // 0: Day (crisp coastal azure zenith -> airy cyan-blue -> warm luminous horizon)
       {
-        zenith:     0x1a56b0,
-        mid:        0x4fa3e8,
-        horizon:    0xc8e4ff,
-        sunsetBand: 0xffe9c7,
-        ground:     0x2b3e56,
+        zenith:     0x0f4fa8,
+        mid:        0x3fa0e8,
+        horizon:    0xc6e6ff,
+        sunsetBand: 0xfff0d4,
+        ground:     0x263a52,
         cloudLight: 0xffffff,
-        cloudShade: 0x7fa0c8,
-        sunColor:   0xfff1c2,
+        cloudShade: 0x769ec9,
+        sunColor:   0xfff4cf,
         sunDir:     [65, 58, 50],
-        sunGlow:    0.58,
-        bandStr:    0.16,
+        sunGlow:    0.54,
+        bandStr:    0.18,
         nightMul:   0.0
       },
-      // 1: Layered Sunset (Vice-City twilight indigo -> violet/magenta -> coral/amber horizon)
+      // 1: Layered Sunset (Vice-City twilight indigo -> electric magenta/violet -> coral/amber horizon)
       {
-        zenith:     0x161b48,
-        mid:        0x6c306e,
-        horizon:    0xe86b52,
-        sunsetBand: 0xffb347,
-        ground:     0x1f192d,
-        cloudLight: 0xffc68f,
-        cloudShade: 0x3b264e,
-        sunColor:   0xff9f45,
+        zenith:     0x121640,
+        mid:        0x722b73,
+        horizon:    0xef6c4d,
+        sunsetBand: 0xffb84d,
+        ground:     0x1b152a,
+        cloudLight: 0xffcc96,
+        cloudShade: 0x3a204d,
+        sunColor:   0xffa040,
         sunDir:     [65, 24, 50],
-        sunGlow:    0.92,
-        bandStr:    0.85,
-        nightMul:   0.18
+        sunGlow:    0.96,
+        bandStr:    0.90,
+        nightMul:   0.20
       },
-      // 2: Night (deep midnight indigo -> slate blue horizon)
+      // 2: Night (deep midnight cobalt -> rich teal-indigo horizon for neon readability)
       {
-        zenith:     0x030612,
-        mid:        0x09132c,
-        horizon:    0x182b4d,
-        sunsetBand: 0x263f6b,
-        ground:     0x04070f,
-        cloudLight: 0x5c7ca8,
-        cloudShade: 0x0a1020,
-        sunColor:   0x9ec5ff,
+        zenith:     0x020512,
+        mid:        0x081330,
+        horizon:    0x162d54,
+        sunsetBand: 0x244270,
+        ground:     0x040710,
+        cloudLight: 0x6286b8,
+        cloudShade: 0x091124,
+        sunColor:   0xa8ccff,
         sunDir:     [65, 54, 50],
-        sunGlow:    0.38,
-        bandStr:    0.20,
+        sunGlow:    0.42,
+        bandStr:    0.24,
         nightMul:   1.0
       }
     ];
