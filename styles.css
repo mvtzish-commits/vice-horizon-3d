@@ -1,5 +1,4 @@
-
-  :root {
+:root {
     --amber: #f59e0b;
     --red: #ef4444;
     --cyan: #22d3ee;
@@ -158,6 +157,9 @@
 
   #damageFlash { position: fixed; inset: 0; pointer-events: none; z-index: 9; background: radial-gradient(circle, transparent 48%, rgba(239,68,68,0.6) 100%); opacity: 0; transition: opacity 0.12s; }
   #damageFlash.show { opacity: 1; }
+  #dirDamageOverlay { position: fixed; inset: 0; pointer-events: none; z-index: 11; overflow: hidden; }
+  .dir-dmg-arc { position: fixed; left: 50%; top: 50%; width: min(300px, 70vw); height: min(300px, 70vw); pointer-events: none; transform-origin: 50% 50%; will-change: transform, opacity; filter: drop-shadow(0 0 10px rgba(239,68,68,0.85)) drop-shadow(0 0 22px rgba(220,38,38,0.55)); }
+  .dir-dmg-arc svg { width: 100%; height: 100%; display: block; overflow: visible; }
   #reloadWrap { position: fixed; top: calc(50% + 32px); left: 50%; transform: translateX(-50%); width: 88px; height: 6px; background: rgba(0,0,0,0.65); border-radius: 99px; overflow: hidden; display: none; z-index: 13; border: 1px solid rgba(255,255,255,0.2); }
   #reloadFill { width: 0%; height: 100%; background: var(--amber); }
   #toast { position: fixed; top: 88px; left: 50%; transform: translateX(-50%); background: rgba(12,17,29,0.94); border: 1px solid rgba(255,255,255,0.22); padding: 6px 14px; border-radius: 10px; font-size: 0.8rem; font-weight: 700; opacity: 0; transition: opacity 0.2s; z-index: 40; white-space: nowrap; }
@@ -165,19 +167,7 @@
   #joystickZone.sprint-active { border-color: rgba(245, 176, 20, 0.85) !important; box-shadow: 0 0 14px rgba(245, 176, 20, 0.35) !important; }
   #joystickZone.sprint-locked { border-color: #f5b014 !important; box-shadow: 0 0 18px rgba(245, 176, 20, 0.65) !important; }
   #joystickZone.sprint-locked #joystickKnob { background: rgba(245, 176, 20, 0.92) !important; border-color: #fff !important; }
-  #policeRadioFeed {
-    display: none !important;
-    position: fixed;
-    top: max(122px, calc(env(safe-area-inset-top) + 114px));
-    left: 12px;
-    width: min(300px, 64vw);
-    flex-direction: column;
-    gap: 5px;
-    pointer-events: none;
-    z-index: 36;
-    direction: ltr;
-  }
-  .radio-msg {
+.radio-msg {
     background: rgba(8, 15, 29, 0.86);
     border: 1px solid rgba(56, 189, 248, 0.38);
     border-right: 3px solid #38bdf8;
@@ -1354,7 +1344,6 @@
 
 /* === END AUTHENTIC PUBG MOBILE CUSTOM-SVG HUD === */
 
-
 /* === SEPARATE PORTRAIT & LANDSCAPE LAYOUTS + NO TOP-RIGHT OVERLAPS === */
 /* Move FPP/TPP camera toggle to the very bottom-right corner everywhere */
 #btnCamTop {
@@ -1505,7 +1494,6 @@
 }
 /* === END SEPARATE PORTRAIT & LANDSCAPE LAYOUTS === */
 
-
 /* Multi-touch instant response for action buttons */
 #btnJump, #btnCrouch, #btnProne, #btnAim, #btnReload, #btnExitCar, #btnHorn, #btnRadio, #btnCamTop { touch-action: none !important; -webkit-tap-highlight-color: transparent; }
 
@@ -1621,7 +1609,6 @@
   filter: grayscale(0.6) !important;
 }
 
-
 /* Move #contextStack (DRIVE / GARAGE / SHOP / OPEN / TALK / USE / LIFT) to center screen */
 #contextStack {
   position: fixed !important;
@@ -1651,7 +1638,6 @@
     bottom: 248px !important;
   }
 }
-
 
   /* Custom HUD / Button Layout Editor */
   body.vh-hud-editing .vh-editable-btn {

@@ -9,16 +9,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="VICE HORIZON 3D">
 <meta name="theme-color" content="#0b0f19">
-<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
-<link rel="icon" type="image/png" href="icon-180.png">
-<link rel="manifest" href="manifest.webmanifest">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@500;700;900&family=Orbitron:wght@600;800&display=swap">
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script>if(!window.THREE){document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"><\/script>');}</script>
-<link rel="stylesheet" href="styles.css">
+<script src="js/three-loader.js"></script>
+<link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 
@@ -53,10 +51,11 @@
 <div id="hud">
   <div id="lookZone"></div>
   <div id="damageFlash"></div>
+  <div id="dirDamageOverlay"></div>
 
   <div id="topLeftHud">
     <div class="cash-row">
-      <div class="cash-pill" id="cashText">$2,200</div>
+      <div class="cash-pill" id="cashText">$0</div>
       <div id="wantedStars"><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span></div>
     </div>
     <div id="missionBox">
@@ -98,9 +97,7 @@
   <div id="reloadWrap"><div id="reloadFill"></div></div>
   <div id="locPill"></div>
   <div id="toast"></div>
-  <div id="policeRadioFeed" aria-live="polite"></div>
-
-  <button id="btnShootLeft" aria-label="Fire"><svg width="34" height="34" viewBox="0 0 36 36" fill="none"><g transform="rotate(-42 18 18)"><path d="M18 3C21 7 22 11 22 14V24H14V14C14 11 15 7 18 3Z" fill="#f1f5f9" stroke="#0f172a" stroke-width="1"/><rect x="13.5" y="24" width="9" height="4" rx="0.8" fill="#cbd5e1"/><rect x="13" y="28.5" width="10" height="3" rx="0.8" fill="#e2e8f0"/><path d="M16 14L17 8L18 14Z" fill="#fff" opacity="0.7"/></g></svg></button>
+<button id="btnShootLeft" aria-label="Fire"><svg width="34" height="34" viewBox="0 0 36 36" fill="none"><g transform="rotate(-42 18 18)"><path d="M18 3C21 7 22 11 22 14V24H14V14C14 11 15 7 18 3Z" fill="#f1f5f9" stroke="#0f172a" stroke-width="1"/><rect x="13.5" y="24" width="9" height="4" rx="0.8" fill="#cbd5e1"/><rect x="13" y="28.5" width="10" height="3" rx="0.8" fill="#e2e8f0"/><path d="M16 14L17 8L18 14Z" fill="#fff" opacity="0.7"/></g></svg></button>
   <div id="joystickZone"><div id="joystickKnob"></div></div>
 
   <div id="weaponTray">
@@ -280,6 +277,13 @@
   <label>FOV <span id="vhFovVal">58°</span> <input id="vhFov" type="range" min="45" max="95" step="1"></label>
   <button id="vhQ"></button>
   <button id="vhSh"></button>
+  <button id="vhRefl"></button>
+  <button id="vhBloom"></button>
+  <button id="vhGodRays"></button>
+  <button id="vhSsao"></button>
+  <button id="vhAtmoFog"></button>
+  <button id="vhColorGrade"></button>
+  <button id="vhFxaa"></button>
   <button id="vhHudEdit">HUD Layout</button>
   <button id="vhDevBtn">Dev</button>
   <button id="vhReset">RESET PROGRESS</button>
@@ -312,6 +316,7 @@
   </div>
 </div>
 
-<script src="game.js"></script>
+<script src="js/modules/dynamic-sky.js"></script>
+<script type="module" src="js/game.js"></script>
 </body>
 </html>
